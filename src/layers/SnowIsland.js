@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOOM_LAYER, SNOW_CONFIG, snow, tree } from '../config.js';
+import { BLOOM_LAYER, SNOW_CONFIG, islandStyle, snow, tree } from '../config.js';
 
 // ============================================================================
 // Dimensions derived dynamically from config.js `tree.baseRadius` (no hardcoding)
@@ -58,6 +58,34 @@ function gradientNoise2D(x, z) {
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0.0, Math.min(1.0, (x - edge0) / Math.max(edge1 - edge0, 1e-6)));
   return t * t * (3.0 - 2.0 * t);
+}
+
+/**
+ * Deterministic 2D Voronoi cellular noise for angular rock facets & crisp V-shaped fracture cracks.
+ * Returns nearest distance `f1` and crack-edge distance `edge = f2 - f1` (0 along sharp cracks).
+ */
+function voronoiRock2D(x, z) {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  let f1 = 9.0;
+  let f2 = 9.0;
+
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = ix + dx;
+      const cz = iz + dz;
+      const ox = 0.14 + 0.72 * hash2(cx * 13 + 7, cz * 29 + 11);
+      const oz = 0.14 + 0.72 * hash2(cx * 31 + 19, cz * 17 + 5);
+      const d = Math.hypot(cx + ox - x, cz + oz - z);
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
+      } else if (d < f2) {
+        f2 = d;
+      }
+    }
+  }
+  return { f1, edge: f2 - f1 };
 }
 
 // ============================================================================
@@ -534,10 +562,141 @@ const SPARKLE_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 // ============================================================================
-// Part D / Section 3 — Ultra-Fine Counter-Rotating Golden Stardust Along Both Rings
-// (Rings & stardust do NOT rotate with islandGroup; inner & outer streams glide slowly
-// in opposite directions in shimmering comet-like arcs so motion is clearly readable)
+// Aesthetic Luminous Rings — Anti-Aliased Liquid-Gold Core Filaments + Soft Aura Ribbon + Stardust
+// (Rings & stardust stay stationary in world yaw; silky optical edge feathering eliminates jaggedness)
 // ============================================================================
+const RING_FILAMENT_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
+  varying float vAngle;
+
+  void main() {
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewNormal = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    // In TorusGeometry (rotated +PI/2 around X), local (x, y) maps to world (x, z)
+    vAngle = atan(position.y, position.x);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const RING_FILAMENT_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uSpeed;
+  uniform float uPhaseOffset;
+  uniform float uLightBreath;
+  uniform float uGlow;
+  uniform float uReducedMotion;
+  uniform vec3 uHoneyGold;
+  uniform vec3 uChampagneGold;
+  uniform vec3 uIvoryCore;
+
+  varying vec3 vViewNormal;
+  varying vec3 vViewDir;
+  varying float vAngle;
+
+  void main() {
+    // Zero discard -> keeps GPU Early-Z hardware culling 100% active behind the island!
+    float ndv = abs(dot(normalize(vViewNormal), normalize(vViewDir)));
+    float feather = smoothstep(0.06, 0.86, ndv);
+    float hotCore = ndv * ndv;
+
+    // Graceful orbital liquid-gold sheen crests gliding slowly in opposite directions
+    float rate = mix(uSpeed, uSpeed * 0.14, uReducedMotion);
+    float arcPhase = vAngle - uTime * rate;
+    float c1 = 0.5 + 0.5 * cos(arcPhase * 2.0 + uPhaseOffset);
+    float c2 = 0.5 + 0.5 * cos(arcPhase * 3.0 - uTime * rate * 0.35 + 1.9);
+    float sheen = 0.68 + 0.38 * (c1 * c1) + 0.16 * (c2 * c2 * c2);
+
+    // Jewel-like luminance emphasis on sweeping left/right flanks & front crescent; delicately softer far back
+    float absCos = abs(cos(vAngle));
+    float flankGleam = 0.72 + 0.42 * (absCos * sqrt(absCos));
+    float frontGrace = mix(0.50, 1.12, 0.5 + 0.5 * sin(vAngle));
+
+    vec3 col = mix(uHoneyGold, uChampagneGold, feather);
+    col = mix(col, uIvoryCore, hotCore * (0.48 + 0.38 * c1 * c1));
+
+    float breath = 0.94 + 0.10 * uLightBreath;
+    float intensity = feather * sheen * flankGleam * frontGrace * breath * uGlow;
+    float alpha = clamp(uOpacity * intensity, 0.0, 1.0);
+
+    gl_FragColor = vec4(col * (1.15 + 0.55 * hotCore) * uGlow, alpha);
+  }
+`;
+
+const RING_HALO_VERTEX_SHADER = /* glsl */ `
+  varying vec3 vLocalPos;
+  varying vec3 vViewDir;
+
+  void main() {
+    vLocalPos = position;
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const RING_HALO_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform float uR;
+  uniform float uRInner;
+  uniform float uROuter;
+  uniform float uRMin;
+  uniform float uRMax;
+  uniform float uOpacity;
+  uniform float uGlow;
+  uniform float uLightBreath;
+  uniform float uReducedMotion;
+  uniform vec3 uHoneyGold;
+  uniform vec3 uChampagneGold;
+
+  varying vec3 vLocalPos;
+  varying vec3 vViewDir;
+
+  void main() {
+    // Zero discard & zero atan() -> full Hardware Early-Z culling + blazing fast ALU!
+    float r = max(length(vLocalPos.xz), 0.001);
+    float ca = vLocalPos.x / r;
+    float sa = vLocalPos.z / r;
+    float absCa = abs(ca);
+
+    float edgeMask =
+      smoothstep(uRMin, uRMin + 0.09 * uR, r) *
+      (1.0 - smoothstep(uRMax - 0.12 * uR, uRMax, r));
+
+    // Tight, aristocratic velvet golden halo cradling each sleek filament
+    float dIn = (r - uRInner) / (0.042 * uR);
+    float dOut = (r - uROuter) / (0.046 * uR);
+    float glowIn = exp(-dIn * dIn) * 0.34;
+    float glowOut = exp(-dOut * dOut) * 0.22;
+
+    // Fast trig double-angle orbital stardust mist hugging the sweeping left/right wings
+    float tAnim = uTime * mix(1.0, 0.14, uReducedMotion);
+    float midCenter = (uRInner + uROuter) * 0.5;
+    float dMid = (r - midCenter) / max((uROuter - uRInner) * 0.55, 0.10 * uR);
+    float bandMask = exp(-dMid * dMid);
+
+    float cos2a = 2.0 * ca * ca - 1.0;
+    float sin2a = 2.0 * sa * ca;
+    float p1 = tAnim * 0.24 - (r - uRInner) * (4.6 / uR);
+    float swirl1 = 0.5 + 0.5 * (sin2a * cos(p1) - cos2a * sin(p1));
+    float wingFocus = absCa * absCa;
+    float dustVeil = bandMask * (0.24 + 0.76 * swirl1) * (0.14 + 0.86 * wingFocus) * 0.16;
+
+    float flankAccent = 0.60 + 0.60 * (absCa * sqrt(absCa));
+    float frontAccent = mix(0.45, 1.08, 0.5 + 0.5 * sa);
+    float tiltFade = smoothstep(0.02, 0.15, abs(vViewDir.y));
+
+    float total = (glowIn + glowOut + dustVeil) * edgeMask * flankAccent * frontAccent * tiltFade;
+    float breath = 0.94 + 0.08 * uLightBreath;
+
+    vec3 col = mix(uHoneyGold, uChampagneGold, clamp((glowIn + glowOut) * 2.2, 0.0, 1.0));
+    gl_FragColor = vec4(col * breath * uGlow * 1.15, clamp(total * uOpacity * uGlow, 0.0, 0.72));
+  }
+`;
+
+// Multi-Scale Counter-Rotating Golden Stardust & Delicate 4-Point Cross-Star Glints
 const RING_DUST_VERTEX_SHADER = /* glsl */ `
   attribute float aRadius;
   attribute float aBaseAngle;
@@ -546,68 +705,208 @@ const RING_DUST_VERTEX_SHADER = /* glsl */ `
   attribute float aSize;
   attribute float aPhase;
   attribute float aBright;
+  attribute float aStarKind;
+  attribute float aWarmMix;
 
   uniform float uTime;
   uniform float uOpacity;
   uniform float uPixelRatio;
   uniform float uReducedMotion;
+  uniform float uGlow;
 
   varying float vAlpha;
+  varying float vStarKind;
+  varying float vWarmMix;
 
   void main() {
-    float driftRate = mix(aSpeed, aSpeed * 0.15, uReducedMotion);
+    float driftRate = mix(aSpeed, aSpeed * 0.14, uReducedMotion);
     float ang = aBaseAngle + uTime * driftRate;
-    float bob = sin(uTime * 1.1 + aPhase) * 0.035 * (1.0 - uReducedMotion);
+    float bob = sin(uTime * 1.15 + aPhase) * 0.036 * (1.0 - uReducedMotion);
 
     vec3 pos = vec3(cos(ang) * aRadius, aYBase + bob, sin(ang) * aRadius);
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float twinkleWave = 0.62 + 0.38 * sin(uTime * 2.1 + aPhase * 3.0);
-    float twinkle = mix(twinkleWave, 0.85, uReducedMotion);
-    vAlpha = uOpacity * aBright * twinkle;
+    float twinkleWave = 0.52 + 0.48 * sin(uTime * (aStarKind > 0.5 ? 2.6 : 1.9) + aPhase * 3.1);
+    float glint = aStarKind > 0.5 ? pow(twinkleWave, 2.0) : twinkleWave;
+    float twinkle = mix(glint, 0.84, uReducedMotion);
 
-    float distScale = 15.0 / max(-mvPosition.z, 2.0);
-    gl_PointSize = clamp(aSize * distScale, 1.1, 3.0) * uPixelRatio;
+    // Sweeping wing emphasis matching the golden aura
+    float wingBoost = 0.72 + 0.45 * pow(abs(cos(ang)), 1.15);
+    vAlpha = uOpacity * aBright * twinkle * wingBoost * uGlow;
+    vStarKind = aStarKind;
+    vWarmMix = aWarmMix;
+
+    float distScale = 19.0 / max(-mvPosition.z, 2.0);
+    float minPx = aStarKind > 0.5 ? 3.8 : 1.65;
+    float maxPx = aStarKind > 0.5 ? 8.8 : 3.8;
+    gl_PointSize = clamp(aSize * distScale * (aStarKind > 0.5 ? (0.80 + 0.40 * glint) : 1.0), minPx, maxPx) * uPixelRatio;
   }
 `;
 
 const RING_DUST_FRAGMENT_SHADER = /* glsl */ `
+  uniform vec3 uAmberGold;
+  uniform vec3 uChampagne;
+
   varying float vAlpha;
+  varying float vStarKind;
+  varying float vWarmMix;
 
   void main() {
     if (vAlpha < 0.005) discard;
-    float dist = length(gl_PointCoord - vec2(0.5));
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float dist = length(uv);
     if (dist > 0.5) discard;
-    float soft = smoothstep(0.5, 0.05, dist);
-    // Warm golden stardust (#ffe7ad -> #f7e3b5)
-    gl_FragColor = vec4(vec3(1.0, 0.91, 0.72), soft * soft * vAlpha);
+
+    float core = exp(-dist * dist * 20.0);
+    float halo = smoothstep(0.5, 0.04, dist) * 0.48;
+    float shape = core + halo;
+
+    // Exquisite 4-point cross-star rays on hero sparkles
+    if (vStarKind > 0.5) {
+      float rayH = exp(-abs(uv.y) * 22.0) * exp(-abs(uv.x) * 4.4);
+      float rayV = exp(-abs(uv.x) * 22.0) * exp(-abs(uv.y) * 4.4);
+      float starCross = (rayH + rayV) * smoothstep(0.5, 0.08, dist);
+      shape = max(shape, core * 1.25 + starCross * 1.05);
+    }
+
+    vec3 col = mix(uAmberGold, uChampagne, clamp(vWarmMix + core * 0.45, 0.0, 1.0));
+    gl_FragColor = vec4(col * (1.20 + 0.45 * core), min(1.0, shape) * vAlpha);
   }
 `;
 
 // ============================================================================
-// Section 3 — Sculpted Tapering Underside Shader (fades smoothly at bottom tip into night sky)
+// Rugged, Chiseled, Dark Twilight-Slate Rock Underside Per-Pixel Shader (GLSL3, >=55 FPS!)
+// (True linear THREE.Color uniforms, single-fetch dFdx/dFdy micro-crag normal grain,
+//  sweeping moonlight specular, underside fill, warm gold ring bounce & icy Fresnel rim)
 // ============================================================================
 const ROCK_UNDERSIDE_VERTEX_SHADER = /* glsl */ `
-  attribute float aDepth;
-  varying vec3 vColor;
-  varying float vDepth;
+  in float aDepth;
+  in float aCrevice;
+  in float aRidge;
+
+  out vec3 vLocalPos;
+  out vec3 vLocalNormal;
+  out float vDepth;
+  out float vCrevice;
+  out float vRidge;
 
   void main() {
-    vColor = color;
+    vLocalPos = position;
+    vLocalNormal = normalize(normal);
     vDepth = aDepth;
+    vCrevice = aCrevice;
+    vRidge = aRidge;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
 const ROCK_UNDERSIDE_FRAGMENT_SHADER = /* glsl */ `
-  varying vec3 vColor;
-  varying float vDepth;
+  uniform vec3 uCamLocalPos;
+  uniform vec3 uKeyLightLocal;
+  uniform vec3 uFillLightLocal;
+  uniform float uR;
+  uniform float uRingY;
+  uniform float uLightBreath;
+  uniform float uRingGlow;
+
+  uniform vec3 uUpperSlate;
+  uniform vec3 uMidBasalt;
+  uniform vec3 uDeepAbyss;
+  uniform vec3 uCreviceCol;
+  uniform vec3 uFrostTint;
+  uniform vec3 uGoldBounce;
+  uniform vec3 uRimCol;
+
+  in vec3 vLocalPos;
+  in vec3 vLocalNormal;
+  in float vDepth;
+  in float vCrevice;
+  in float vRidge;
+
+  out vec4 outColor;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(234.34, 435.345));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
+  }
+
+  float vNoise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
 
   void main() {
-    // Solid opaque upper 68% to cleanly occlude back half of rings, then smoothly dissolving into deep sky at bottom tip
-    float alpha = 1.0 - smoothstep(0.68, 1.0, vDepth) * 0.90;
-    gl_FragColor = vec4(vColor, alpha);
+    vec3 P = vLocalPos;
+    vec3 V = normalize(uCamLocalPos - P);
+    vec3 baseN = normalize(vLocalNormal);
+
+    // Ultra-fast 1-sample ridged slate micro-grain using hardware dFdx/dFdy (zero multi-sample GPU tax!)
+    vec2 grainUV = vec2(P.x + P.z * 0.72, P.y * 1.35 - P.z * 0.58) * (5.2 / uR);
+    float g1 = 1.0 - abs(vNoise2(grainUV) * 2.0 - 1.0);
+    float crackSample = g1 * g1;
+    vec3 surfDX = dFdx(P);
+    vec3 surfDY = dFdy(P);
+    vec3 bumpDelta = surfDX * dFdx(crackSample) + surfDY * dFdy(crackSample);
+    vec3 N = normalize(baseN - bumpDelta * 3.2);
+
+    // Rich dark nocturnal slate/basalt palette (TRUE linear values supplied by THREE.Color uniforms!)
+    vec3 baseCol = mix(uUpperSlate, uMidBasalt, smoothstep(0.06, 0.54, vDepth));
+    baseCol = mix(baseCol, uDeepAbyss, smoothstep(0.48, 1.00, vDepth));
+
+    float microCrevice = smoothstep(0.28, 0.88, 1.0 - crackSample);
+    float totalCrevice = clamp(vCrevice * 0.80 + microCrevice * 0.34, 0.0, 1.0);
+    baseCol = mix(baseCol, uCreviceCol, totalCrevice * 0.80);
+    baseCol *= (0.78 + 0.42 * vRidge);
+
+    // Delicate frost traces tucked only right beneath the snow lip
+    float frostBand = (1.0 - smoothstep(0.02, 0.16, vDepth)) * smoothstep(0.22, 0.80, N.y + 0.35);
+    baseCol = mix(baseCol, uFrostTint, frostBand * 0.24 * (1.0 - totalCrevice * 0.7));
+
+    // 1. Crisp Key Moonlight (bold facet contrast + sharp chiseled slate specular)
+    vec3 Lk = normalize(uKeyLightLocal);
+    float ndlKey = max(dot(N, Lk), 0.0);
+    float keyFacet = smoothstep(0.02, 0.88, ndlKey);
+    vec3 Hk = normalize(Lk + V);
+    float nh = max(dot(N, Hk), 0.0);
+    float nh2 = nh * nh;
+    float nh4 = nh2 * nh2;
+    float nh16 = nh4 * nh4 * nh4 * nh4;
+    float slateSpec = nh16 * (1.0 - totalCrevice * 0.8) * 0.18;
+
+    // 2. Underside Cool Fill Light (keeps dark jagged fangs legible when looking up from -28 deg)
+    vec3 Lf = normalize(uFillLightLocal);
+    float ndlFill = max(dot(N, Lf), 0.0);
+
+    // 3. Delicate Whisper of Warm Champagne-Gold Ring Bounce strictly kissing sharp outer ridges near ring height
+    float dRing = (P.y - uRingY) / (0.20 * uR);
+    float ringProx = exp(-dRing * dRing);
+    float radialOuter = smoothstep(0.45 * uR, 1.15 * uR, length(P.xz));
+    float outwardFacing = clamp(dot(normalize(vec2(N.x, N.z) + vec2(1e-5)), normalize(P.xz + vec2(1e-5))), 0.0, 1.0);
+    float goldBounce = ringProx * radialOuter * outwardFacing * (vRidge * vRidge) * uRingGlow;
+
+    // 4. Cool Moonlight Fresnel Silhouette Rim (separates dark jagged stone crisply from night sky)
+    float oneMinusNdv = 1.0 - max(dot(N, V), 0.0);
+    float fresnel = oneMinusNdv * oneMinusNdv * oneMinusNdv;
+    vec3 rimGlow = uRimCol * fresnel * (1.0 - totalCrevice * 0.55) * 0.42;
+
+    vec3 lit =
+      baseCol * (0.28 + 1.18 * keyFacet) +
+      baseCol * vec3(0.72, 0.94, 1.32) * (0.64 * ndlFill) +
+      uRimCol * slateSpec +
+      uGoldBounce * goldBounce * 0.065 * (0.94 + 0.08 * uLightBreath) +
+      rimGlow;
+
+    // Solid opaque top 78% for crisp jagged silhouette & clean ring occlusion; soft misty dissolve at deepest tips
+    float alpha = 1.0 - smoothstep(0.76, 1.0, vDepth) * 0.58;
+    outColor = vec4(lit, alpha);
   }
 `;
 
@@ -668,7 +967,11 @@ export class SnowIsland {
     this.group = new THREE.Group();
     this.radius = ISLAND_RADIUS;
 
-    this._rockLightDir = new THREE.Vector3(-0.78, 0.34, 0.52).normalize();
+    this._rockKeyWorld = new THREE.Vector3(-0.68, 0.36, 0.64).normalize();
+    this._rockFillWorld = new THREE.Vector3(0.56, -0.74, 0.38).normalize();
+    this._rockKeyLocal = this._rockKeyWorld.clone();
+    this._rockFillLocal = this._rockFillWorld.clone();
+    this._invWorldQuat = new THREE.Quaternion();
     this._camLocalTemp = new THREE.Vector3(0, 4, 18);
     this._giftShadowUniforms = Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0.25, 0));
 
@@ -914,31 +1217,61 @@ export class SnowIsland {
   }
 
   /**
-   * Section 3 — Thicker, smoothly tapering sculpted island underside that darkens & melts
-   * smoothly into the deep twilight night backdrop (#0a1528 / #132d47).
+   * Sculpted Chunky, Angular, Craggy Dark-Slate Rock Underside:
+   * - Bold chiseled cliff topology (64x24) with cohesive Voronoi rock slabs, sharp V-fissures,
+   *   terraced overhanging cliff shelves, and 5 chunky hanging stone crags (zero paper-thin spikes,
+   *   strictly tucked inside snow overhang from top-down view!).
+   * - True linear twilight-slate colors + fast GLSL3 dFdx/dFdy micro-crag shader (>=55 FPS).
    */
   _buildRockUnderside() {
-    const rockSegs = 96;
-    const rockRings = 30;
+    const rockSegs = 64;
+    const rockRings = 24;
+
+    const rough = islandStyle.rockRoughness ?? 1.18;
+    const depthScale = islandStyle.rockDepthScale ?? 1.12;
 
     const positions = [];
     const indices = [];
     const meta = [];
     const ringStarts = [];
 
-    // Thicker tapering underside (~0.88R below snow overhang) smoothly narrowing to an off-center keel
-    const yBottom = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.46;
-    const tipX = 0.20 * R;
-    const tipZ = -0.10 * R;
+    // 5 chunky angular hanging stone crags / inverted cliff spurs (in units of R)
+    const rockFangs = [
+      { x:  0.18, z: -0.08, rad: 0.62, drop: 0.30, jut: 0.10 }, // off-center solid main spire
+      { x: -0.62, z:  0.42, rad: 0.56, drop: 0.24, jut: 0.11 }, // front-left craggy rock mass
+      { x:  0.66, z:  0.38, rad: 0.52, drop: 0.22, jut: 0.10 }, // front-right angular buttress
+      { x: -0.52, z: -0.54, rad: 0.56, drop: 0.24, jut: 0.11 }, // back-left cliff spur
+      { x:  0.68, z: -0.34, rad: 0.50, drop: 0.20, jut: 0.10 }, // side-right faceted block
+    ];
+
+    const evalFangs = (px, pz) => {
+      let drop = 0.0;
+      let jut = 0.0;
+      for (let i = 0; i < rockFangs.length; i++) {
+        const f = rockFangs[i];
+        const d = Math.hypot(px - f.x, pz - f.z);
+        if (d < f.rad) {
+          const w = Math.pow(1.0 - d / f.rad, 1.45);
+          drop += w * f.drop;
+          jut += w * f.jut;
+        }
+      }
+      return { drop, jut };
+    };
+
+    const yBottom = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.42 * depthScale;
+    const tipX = 0.18 * R;
+    const tipZ = -0.08 * R;
 
     for (let rIdx = 0; rIdx < rockRings; rIdx++) {
       const v = rIdx / rockRings;
-      const baseTaper = Math.pow(1.0 - v, 0.54);
-      const strataStep = Math.sin(v * Math.PI * 4.0) * 0.024 * Math.sin(v * Math.PI);
+      // Chunky inverted-mountain cliff taper
+      const baseTaper = Math.pow(1.0 - v, 0.72);
       const centerShift = v * v * (3.0 - 2.0 * v);
       const cx = tipX * centerShift;
       const cz = tipZ * centerShift;
-      const cragEnv = Math.pow(Math.sin(v * Math.PI), 0.75);
+      const cragEnv = smoothstep(0.0, 0.16, v);
+      const tipTaper = 1.0 - smoothstep(0.76, 1.0, v) * 0.55;
 
       ringStarts.push(positions.length / 3);
       for (let s = 0; s < rockSegs; s++) {
@@ -947,47 +1280,83 @@ export class SnowIsland {
         const dripD = getDripDepth(a);
         const rimY = RIM_BASE_Y + getRimElevationOffset(a);
 
-        const rTop = rMax * 0.91;
-        const yTop = rimY - dripD * 0.45;
+        const rTop = rMax * 0.87;
+        const yTop = rimY - dripD * 0.44;
 
         const ca = Math.cos(a);
         const sa = Math.sin(a);
 
+        // Stepped angular cliff strata ledges (bold solid stone shelves with shadowed undercuts)
+        const strataWarp = gradientNoise2D(ca * 1.6 + 1.3, sa * 1.6 - 0.9) * 0.48;
+        const strataPhase = v * 3.4 + strataWarp;
+        const strataFrac = strataPhase - Math.floor(strataPhase);
+        const ledgeShape =
+          (strataFrac < 0.28 ? strataFrac / 0.28 : 1.0 - (strataFrac - 0.28) / 0.72) - 0.5;
+        const strataStep = ledgeShape * 0.068 * rough * Math.sin(v * Math.PI);
+
+        // Cohesive mid-frequency Voronoi cliff slabs + clear V-shaped fissures (zero thin spikes!)
+        const voro1 = voronoiRock2D(ca * 2.15 + v * 1.5 + 4.3, sa * 2.15 - v * 1.4 + 1.7);
+        const voro2 = voronoiRock2D(ca * 3.9 - v * 2.3 - 2.1, sa * 3.9 + v * 2.4 + 5.2);
+        const crack1 = 1.0 - smoothstep(0.0, 0.24, voro1.edge);
+        const crack2 = 1.0 - smoothstep(0.0, 0.20, voro2.edge);
+        const blockOut = (0.54 - voro1.f1) * 0.24 - crack1 * 0.17 - crack2 * 0.07;
+
+        // Bold ridged cliff buttresses & angular stone ribs
+        const n1 = gradientNoise2D(ca * 2.4 + v * 1.2 + 7.2, sa * 2.4 - v * 1.1 + 2.1);
+        const sharpSpine1 = Math.pow(1.0 - Math.abs(n1), 2.05);
         const buttress =
-          0.55 * Math.sin(7.0 * a + 0.4 + v * 1.2) +
-          0.45 * Math.cos(11.0 * a - 1.1 - v * 1.6);
+          0.60 * Math.sin(5.0 * a + 0.4 + v * 0.8) +
+          0.40 * Math.cos(9.0 * a - 1.1 - v * 1.1);
+        const spineOut = (sharpSpine1 - 0.36) * 0.26 + buttress * 0.095;
 
-        const n1 = gradientNoise2D(ca * 2.8 + v * 2.2 + 7.2, sa * 2.8 - v * 1.9 + 2.1);
-        const n2 = gradientNoise2D(ca * 6.0 - v * 4.0 - 1.4, sa * 6.0 + v * 3.4 + 6.5);
-        const sharpRidge1 = Math.pow(1.0 - Math.abs(n1), 1.6);
-        const sharpRidge2 = Math.pow(1.0 - Math.abs(n2), 1.5);
+        const rBase = Math.max(0.04 * R, rTop * (baseTaper + strataStep));
+        const px = (cx + ca * rBase) / R;
+        const pz = (cz + sa * rBase) / R;
+        const fangs = evalFangs(px, pz);
 
-        const radialCrag =
-          ((sharpRidge1 - 0.44) * 0.34 +
-            (sharpRidge2 - 0.45) * 0.16 +
-            buttress * 0.10) *
-          R *
-          cragEnv;
-        const verticalCrag = ((sharpRidge1 - 0.45) * 0.10 + n2 * 0.055) * R * cragEnv;
+        const radialCrag = (blockOut + spineOut + fangs.jut) * R * rough * cragEnv * tipTaper;
+        // Strict radial envelope: stone ALWAYS stays safely tucked under the snow overhang from top-down!
+        const maxSafeR = rMax * (0.905 - 0.14 * v);
+        const r = Math.min(maxSafeR, Math.max(0.03 * R, rBase + radialCrag));
 
-        const r = Math.max(0.03 * R, rTop * (baseTaper + strataStep) + radialCrag);
         const x = cx + ca * r;
         const z = cz + sa * r;
+
+        const verticalCrag =
+          ((sharpSpine1 - 0.42) * 0.10 - crack1 * 0.075 + (0.50 - voro2.f1) * 0.055) *
+            R *
+            rough *
+            cragEnv -
+          fangs.drop * R * Math.min(1.25, rough) * cragEnv;
+
         const y = yTop + (yBottom - yTop) * Math.pow(v, 0.86) + verticalCrag;
 
-        const ridgeMask = Math.max(
+        const crevice = Math.max(
           0.0,
-          Math.min(1.0, 0.5 + (sharpRidge1 - 0.45) * 0.8 + buttress * 0.24 + n2 * 0.20)
+          Math.min(1.0, crack1 * 0.76 + crack2 * 0.38 + Math.max(0.0, -ledgeShape) * 0.52)
+        );
+        const ridge = Math.max(
+          0.0,
+          Math.min(
+            1.0,
+            sharpSpine1 * 0.56 +
+              (1.0 - Math.min(1.0, voro1.f1)) * 0.38 +
+              fangs.jut * 2.0 +
+              Math.max(0.0, ledgeShape) * 0.42
+          )
         );
 
         positions.push(x, y, z);
-        meta.push({ v, ridgeMask });
+        meta.push({ v, crevice, ridge });
       }
     }
 
+    // Off-center angular main pinnacle tip
+    const tipFangs = evalFangs(tipX / R, tipZ / R);
     const bottomPoleIdx = positions.length / 3;
-    positions.push(tipX, yBottom, tipZ);
-    meta.push({ v: 1.0, ridgeMask: 0.20 });
+    const poleY = yBottom - tipFangs.drop * R * Math.min(1.25, rough) * 0.84;
+    positions.push(tipX, poleY, tipZ);
+    meta.push({ v: 1.0, crevice: 0.32, ridge: 0.62 });
 
     for (let i = 0; i < ringStarts.length - 1; i++) {
       const curr = ringStarts[i];
@@ -1018,8 +1387,9 @@ export class SnowIsland {
     const triCount = indices.length / 3;
     const outPos = new Float32Array(triCount * 9);
     const outNorm = new Float32Array(triCount * 9);
-    const outCol = new Float32Array(triCount * 9);
     const outDepth = new Float32Array(triCount * 3);
+    const outCrevice = new Float32Array(triCount * 3);
+    const outRidge = new Float32Array(triCount * 3);
 
     const pA = new THREE.Vector3();
     const pB = new THREE.Vector3();
@@ -1028,12 +1398,6 @@ export class SnowIsland {
     const e2 = new THREE.Vector3();
     const faceN = new THREE.Vector3();
     const vN = new THREE.Vector3();
-
-    const cTop = new THREE.Color(0x2f4870);
-    const cMid = new THREE.Color(0x162b49);
-    const cBot = new THREE.Color(0x0d1b33); // blends softly into deep sky (#0a1528..#132d47)
-    const tmp = new THREE.Color();
-    const L = this._rockLightDir;
 
     for (let t = 0; t < triCount; t++) {
       const ia = indices[t * 3];
@@ -1064,10 +1428,11 @@ export class SnowIsland {
         outPos[outBase + 1] = p.y;
         outPos[outBase + 2] = p.z;
 
+        // Crisp 76% chiseled facet normal + 24% smooth blend for solid angular stone planes
         vN.set(
-          smoothNormAttr.getX(idx) * 0.50 + faceN.x * 0.50,
-          smoothNormAttr.getY(idx) * 0.50 + faceN.y * 0.50,
-          smoothNormAttr.getZ(idx) * 0.50 + faceN.z * 0.50
+          smoothNormAttr.getX(idx) * 0.24 + faceN.x * 0.76,
+          smoothNormAttr.getY(idx) * 0.24 + faceN.y * 0.76,
+          smoothNormAttr.getZ(idx) * 0.24 + faceN.z * 0.76
         ).normalize();
 
         outNorm[outBase] = vN.x;
@@ -1076,20 +1441,8 @@ export class SnowIsland {
 
         const m = meta[idx];
         outDepth[vOut] = m.v;
-
-        const creviceDarken = (1.0 - m.ridgeMask) * 0.28;
-        if (m.v < 0.45) {
-          tmp.copy(cTop).lerp(cMid, Math.min(1.0, (m.v / 0.45) + creviceDarken * 0.6));
-        } else {
-          tmp.copy(cMid).lerp(cBot, Math.min(1.0, ((m.v - 0.45) / 0.55) + creviceDarken * 0.4));
-        }
-
-        const ndl = Math.max(0.0, vN.x * L.x + vN.y * L.y + vN.z * L.z);
-        const shade = 0.78 + 0.22 * ndl;
-
-        outCol[outBase] = tmp.r * shade;
-        outCol[outBase + 1] = tmp.g * shade;
-        outCol[outBase + 2] = tmp.b * shade;
+        outCrevice[vOut] = m.crevice;
+        outRidge[vOut] = m.ridge;
       }
     }
 
@@ -1098,13 +1451,33 @@ export class SnowIsland {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
     geometry.setAttribute('aDepth', new THREE.BufferAttribute(outDepth, 1));
+    geometry.setAttribute('aCrevice', new THREE.BufferAttribute(outCrevice, 1));
+    geometry.setAttribute('aRidge', new THREE.BufferAttribute(outRidge, 1));
+
+    this._rockLowestY = poleY;
 
     this.rockMaterial = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
       vertexShader: ROCK_UNDERSIDE_VERTEX_SHADER,
       fragmentShader: ROCK_UNDERSIDE_FRAGMENT_SHADER,
-      vertexColors: true,
+      uniforms: {
+        uCamLocalPos: { value: this._camLocalTemp.clone() },
+        uKeyLightLocal: { value: this._rockKeyLocal.clone() },
+        uFillLightLocal: { value: this._rockFillLocal.clone() },
+        uR: { value: R },
+        uRingY: { value: RIM_BASE_Y - 0.16 * R },
+        uLightBreath: { value: 1.0 },
+        uRingGlow: { value: islandStyle.ringGlow ?? 1.0 },
+        // True linear twilight-slate palette (auto-converted from sRGB hex by THREE.Color)
+        uUpperSlate: { value: new THREE.Color(0x233d66) },
+        uMidBasalt: { value: new THREE.Color(0x132443) },
+        uDeepAbyss: { value: new THREE.Color(0x081326) },
+        uCreviceCol: { value: new THREE.Color(0x040914) },
+        uFrostTint: { value: new THREE.Color(0x5676a6) },
+        uGoldBounce: { value: new THREE.Color(0xf2be68) },
+        uRimCol: { value: new THREE.Color(0x4f78b2) },
+      },
       transparent: true,
       depthWrite: true,
     });
@@ -1180,35 +1553,54 @@ export class SnowIsland {
   }
 
   /**
-   * Section 3 — Two continuous glowing gold rings (#f7e3b5, tubularSegments 256) +
-   * 160 ultra-fine golden stardust sparks gliding slowly in OPPOSITE directions along the two rings.
-   * Exposed as `this.ringsGroup` (added directly to Scene in main.js so rings & stardust NEVER rotate with islandGroup!).
+   * Aesthetic Luminous Rings + Velvety Golden Aura Ribbon + Multi-Scale Stardust & 4-Point Glints:
+   * - 2 silky anti-aliased spun-gold core filaments (BLOOM_LAYER) with counter-rotating light waves.
+   * - 1 sloped horizontal golden mist & swirling stardust aura ribbon hugging both rings & bridge band.
+   * - 380 crisp golden stardust motes & tiny 4-point star glints drifting in opposite directions.
+   * Exposed as `this.ringsGroup` (added directly to Scene so rings & stardust NEVER rotate with islandGroup).
    */
   _buildMusicBoxRings() {
     this.ringsGroup = new THREE.Group();
 
-    const rInner = 1.85 * R;
-    const rOuter = 2.15 * R;
-    const tubeInner = 0.0102 * R;
-    const tubeOuter = 0.0086 * R;
-    const yInner = RIM_BASE_Y - 0.15 * R;
-    const yOuter = RIM_BASE_Y - 0.23 * R;
+    const rInner = (islandStyle.innerRingRadius ?? 1.84) * R;
+    const rOuter = (islandStyle.outerRingRadius ?? 2.26) * R;
+    const tubeInner = 0.0086 * R;
+    const tubeOuter = 0.0068 * R;
+    const yInner = RIM_BASE_Y - 0.13 * R;
+    const yOuter = RIM_BASE_Y - 0.20 * R;
+    const glow = islandStyle.ringGlow ?? 1.0;
 
-    const ringColor = new THREE.Color(0xf7e3b5);
+    // True linear warm gold palette (converted from sRGB hex by THREE.Color -> zero milky whitewash!)
+    const colHoneyGold = new THREE.Color(0xd98f32);
+    const colChampagneGold = new THREE.Color(0xf8cb72);
+    const colIvoryCore = new THREE.Color(0xfff1cc);
 
-    this.innerRingBaseOpacity = 0.6;
-    this.outerRingBaseOpacity = 0.35;
+    this.innerRingBaseOpacity = 0.90;
+    this.outerRingBaseOpacity = 0.68;
 
-    this.innerRingMat = new THREE.MeshBasicMaterial({
-      color: ringColor,
+    // 1. Sleek Anti-Aliased Liquid-Gold Core Filaments (BLOOM_LAYER, depth-occluded cleanly behind island)
+    this.innerRingMat = new THREE.ShaderMaterial({
+      vertexShader: RING_FILAMENT_VERTEX_SHADER,
+      fragmentShader: RING_FILAMENT_FRAGMENT_SHADER,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: this.innerRingBaseOpacity },
+        uSpeed: { value: 0.34 }, // counter-clockwise golden sheen
+        uPhaseOffset: { value: 0.4 },
+        uLightBreath: { value: 1.0 },
+        uGlow: { value: glow },
+        uReducedMotion: { value: 0 },
+        uHoneyGold: { value: colHoneyGold },
+        uChampagneGold: { value: colChampagneGold },
+        uIvoryCore: { value: colIvoryCore },
+      },
       transparent: true,
-      opacity: this.innerRingBaseOpacity,
       depthWrite: false,
       depthTest: true,
-      toneMapped: false,
+      blending: THREE.AdditiveBlending,
     });
     this.innerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(rInner, tubeInner, 12, 256),
+      new THREE.TorusGeometry(rInner, tubeInner, 10, 220),
       this.innerRingMat
     );
     this.innerRing.rotation.x = Math.PI * 0.5;
@@ -1216,16 +1608,28 @@ export class SnowIsland {
     this.innerRing.renderOrder = 3;
     this.innerRing.layers.enable(BLOOM_LAYER);
 
-    this.outerRingMat = new THREE.MeshBasicMaterial({
-      color: ringColor,
+    this.outerRingMat = new THREE.ShaderMaterial({
+      vertexShader: RING_FILAMENT_VERTEX_SHADER,
+      fragmentShader: RING_FILAMENT_FRAGMENT_SHADER,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: this.outerRingBaseOpacity },
+        uSpeed: { value: -0.25 }, // clockwise golden sheen
+        uPhaseOffset: { value: 2.1 },
+        uLightBreath: { value: 1.0 },
+        uGlow: { value: glow },
+        uReducedMotion: { value: 0 },
+        uHoneyGold: { value: colHoneyGold },
+        uChampagneGold: { value: colChampagneGold },
+        uIvoryCore: { value: colIvoryCore },
+      },
       transparent: true,
-      opacity: this.outerRingBaseOpacity,
       depthWrite: false,
       depthTest: true,
-      toneMapped: false,
+      blending: THREE.AdditiveBlending,
     });
     this.outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(rOuter, tubeOuter, 12, 256),
+      new THREE.TorusGeometry(rOuter, tubeOuter, 10, 220),
       this.outerRingMat
     );
     this.outerRing.rotation.x = Math.PI * 0.5;
@@ -1233,9 +1637,69 @@ export class SnowIsland {
     this.outerRing.renderOrder = 3;
     this.outerRing.layers.enable(BLOOM_LAYER);
 
-    // 160 ultra-fine golden stardust sparks arranged in shimmering comet-like arcs along both rings:
-    // Inner ring glides counter-clockwise (+0.26 rad/s); outer ring glides clockwise (-0.19 rad/s)
-    const dustCount = 160;
+    // 2. Sloped Velvety Golden Aura & Swirling Stardust Mist Ribbon (1 draw call, zero hard edges)
+    const rMin = rInner - 0.14 * R;
+    const rMax = rOuter + 0.20 * R;
+    const haloRadii = [rMin, rInner, rOuter, rMax];
+    const haloYs = [yInner, yInner, yOuter, yOuter];
+    const haloSegs = 128;
+    const haloPos = [];
+    const haloIdx = [];
+
+    for (let k = 0; k < haloRadii.length; k++) {
+      const rk = haloRadii[k];
+      const yk = haloYs[k];
+      for (let s = 0; s < haloSegs; s++) {
+        const a = (s / haloSegs) * Math.PI * 2.0;
+        haloPos.push(Math.cos(a) * rk, yk, Math.sin(a) * rk);
+      }
+    }
+    for (let k = 0; k < haloRadii.length - 1; k++) {
+      const rowA = k * haloSegs;
+      const rowB = (k + 1) * haloSegs;
+      for (let s = 0; s < haloSegs; s++) {
+        const ns = (s + 1) % haloSegs;
+        haloIdx.push(rowA + s, rowB + s, rowB + ns);
+        haloIdx.push(rowA + s, rowB + ns, rowA + ns);
+      }
+    }
+    const haloGeo = new THREE.BufferGeometry();
+    haloGeo.setAttribute('position', new THREE.Float32BufferAttribute(haloPos, 3));
+    haloGeo.setIndex(haloIdx);
+
+    this.ringHaloMat = new THREE.ShaderMaterial({
+      vertexShader: RING_HALO_VERTEX_SHADER,
+      fragmentShader: RING_HALO_FRAGMENT_SHADER,
+      uniforms: {
+        uTime: { value: 0 },
+        uR: { value: R },
+        uRInner: { value: rInner },
+        uROuter: { value: rOuter },
+        uRMin: { value: rMin },
+        uRMax: { value: rMax },
+        uOpacity: { value: 0.64 },
+        uGlow: { value: glow },
+        uLightBreath: { value: 1.0 },
+        uReducedMotion: { value: 0 },
+        uHoneyGold: { value: colHoneyGold },
+        uChampagneGold: { value: colChampagneGold },
+      },
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    this.ringHaloMesh = new THREE.Mesh(haloGeo, this.ringHaloMat);
+    this.ringHaloMesh.renderOrder = 2;
+    this.ringHaloMesh.userData.hideInBloom = true;
+    this.ringHaloMesh.userData.ignoreInFraming = true;
+
+    // 3. Multi-Scale Counter-Rotating Golden Stardust & Tiny 4-Point Star Glints
+    const dustCount = Math.max(80, Math.round(islandStyle.ringDustCount ?? 380));
+    const innerCount = Math.round(dustCount * 0.38);
+    const outerCount = Math.round(dustCount * 0.34);
+
     const dummyPos = new Float32Array(dustCount * 3);
     const radii = new Float32Array(dustCount);
     const baseAngles = new Float32Array(dustCount);
@@ -1244,32 +1708,65 @@ export class SnowIsland {
     const sizes = new Float32Array(dustCount);
     const phases = new Float32Array(dustCount);
     const brights = new Float32Array(dustCount);
+    const starKinds = new Float32Array(dustCount);
+    const warmMixes = new Float32Array(dustCount);
 
     for (let i = 0; i < dustCount; i++) {
-      const onInner = i < 80;
-      const localIdx = onInner ? i : i - 80;
-      const baseR = onInner ? rInner : rOuter;
-      const baseY = onInner ? yInner : yOuter;
+      let baseR;
+      let baseY;
+      let ang;
+      let speed;
+      let radialScatter;
+      let trailFrac;
 
-      // Group sparks into 3 graceful luminous comet clusters + trailing wisps so counter-rotation reads clearly
-      const clusterId = localIdx % 3;
-      const clusterHead = (clusterId / 3.0) * Math.PI * 2.0 + (onInner ? 0.3 : 1.4);
-      const trailFrac = Math.pow(Math.random(), 1.65); // denser near comet head, tapering back
-      const trailDir = onInner ? -1.0 : 1.0; // trail lags behind motion direction
-      const ang = clusterHead + trailDir * trailFrac * 1.55 + (Math.random() - 0.5) * 0.14;
+      if (i < innerCount) {
+        baseR = rInner;
+        baseY = yInner;
+        const clusterId = i % 3;
+        const clusterHead = (clusterId / 3.0) * Math.PI * 2.0 + 0.25;
+        trailFrac = Math.pow(Math.random(), 1.50);
+        ang = clusterHead - trailFrac * 1.85 + (Math.random() - 0.5) * 0.24;
+        radialScatter = (Math.random() - 0.5) * (0.09 + 0.12 * trailFrac) * R;
+        speed = 0.26;
+      } else if (i < innerCount + outerCount) {
+        const localIdx = i - innerCount;
+        baseR = rOuter;
+        baseY = yOuter;
+        const clusterId = localIdx % 3;
+        const clusterHead = (clusterId / 3.0) * Math.PI * 2.0 + 1.35;
+        trailFrac = Math.pow(Math.random(), 1.50);
+        ang = clusterHead + trailFrac * 1.85 + (Math.random() - 0.5) * 0.24;
+        radialScatter = (Math.random() - 0.5) * (0.10 + 0.14 * trailFrac) * R;
+        speed = -0.19;
+      } else {
+        // Gossamer stardust veil suspended gracefully between inner & outer rings (left/right crescent bias)
+        const bridgeT = Math.random();
+        baseR = rInner + (rOuter - rInner) * bridgeT;
+        baseY = yInner + (yOuter - yInner) * bridgeT;
+        const wingBias = i % 2 === 0 ? 0.0 : Math.PI;
+        trailFrac = Math.random();
+        ang = wingBias + (Math.random() - 0.5) * 2.15;
+        radialScatter = (Math.random() - 0.5) * 0.15 * R;
+        speed = i % 2 === 0 ? 0.13 : -0.11;
+      }
 
-      const radialScatter = (Math.random() - 0.5) * (0.09 + 0.08 * trailFrac) * R;
       const r = baseR + radialScatter;
-      const y = baseY + (Math.random() - 0.5) * (0.065 * R);
+      const y = baseY + (Math.random() - 0.5) * (0.09 * R);
+      const isHeroStar = Math.random() < 0.14;
 
       radii[i] = r;
       baseAngles[i] = ang;
-      // Strict opposite directions, slow & legible
-      speeds[i] = onInner ? 0.26 : -0.19;
+      speeds[i] = speed;
       yBases[i] = y;
-      sizes[i] = 1.05 + (1.0 - trailFrac) * 1.15 + Math.random() * 0.55;
+      sizes[i] = isHeroStar
+        ? 5.8 + Math.random() * 3.8
+        : 1.9 + (1.0 - trailFrac) * 1.45 + Math.random() * 0.75;
       phases[i] = Math.random() * Math.PI * 2.0;
-      brights[i] = (0.42 + 0.58 * (1.0 - trailFrac)) * (onInner ? 1.0 : 0.82);
+      brights[i] = isHeroStar
+        ? 0.90 + Math.random() * 0.22
+        : (0.46 + 0.54 * (1.0 - trailFrac * 0.65)) * (i < innerCount ? 1.0 : 0.88);
+      starKinds[i] = isHeroStar ? 1.0 : 0.0;
+      warmMixes[i] = isHeroStar ? 0.76 + Math.random() * 0.24 : Math.random() * 0.72;
 
       const i3 = i * 3;
       dummyPos[i3] = Math.cos(ang) * r;
@@ -1286,18 +1783,24 @@ export class SnowIsland {
     dustGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
     dustGeo.setAttribute('aBright', new THREE.BufferAttribute(brights, 1));
+    dustGeo.setAttribute('aStarKind', new THREE.BufferAttribute(starKinds, 1));
+    dustGeo.setAttribute('aWarmMix', new THREE.BufferAttribute(warmMixes, 1));
 
     this.ringDustMaterial = new THREE.ShaderMaterial({
       vertexShader: RING_DUST_VERTEX_SHADER,
       fragmentShader: RING_DUST_FRAGMENT_SHADER,
       uniforms: {
         uTime: { value: 0 },
-        uOpacity: { value: 0.92 },
+        uOpacity: { value: 0.98 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
         uReducedMotion: { value: 0 },
+        uGlow: { value: glow },
+        uAmberGold: { value: new THREE.Color(0xe6a140) },
+        uChampagne: { value: new THREE.Color(0xfff0c4) },
       },
       transparent: true,
       depthWrite: false,
+      depthTest: true,
       blending: THREE.AdditiveBlending,
     });
 
@@ -1305,8 +1808,9 @@ export class SnowIsland {
     this.ringDustPoints.frustumCulled = false;
     this.ringDustPoints.renderOrder = 4;
     this.ringDustPoints.userData.hideInBloom = true;
+    this.ringDustPoints.userData.ignoreInFraming = true;
 
-    this.ringsGroup.add(this.innerRing, this.outerRing, this.ringDustPoints);
+    this.ringsGroup.add(this.ringHaloMesh, this.innerRing, this.outerRing, this.ringDustPoints);
     // Intentionally NOT added to this.group: added to scene in main.js so rings & stardust do NOT rotate with island!
   }
 
@@ -1474,18 +1978,18 @@ export class SnowIsland {
   }
 
   /**
-   * Section 3 — 40 delicate small pale-blue dust motes (#8bb8d6) fading progressively downward under the island.
+   * Section 3 — 48 delicate small pale-blue dust motes (#8bb8d6) fading progressively downward below the jagged crags.
    */
   _buildBottomDust() {
-    const count = 40;
+    const count = 48;
     const positions = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const depthFades = new Float32Array(count);
     const phases = new Float32Array(count);
 
-    const rockBottomY = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.46;
-    const dustStartY = RIM_BASE_Y - 0.34 * R;
-    const maxDrop = 0.72 * R;
+    const rockBottomY = this._rockLowestY ?? (RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.48);
+    const dustStartY = RIM_BASE_Y - 0.42 * R;
+    const maxDrop = 0.68 * R;
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
@@ -1503,8 +2007,8 @@ export class SnowIsland {
       positions[i3 + 1] = y;
       positions[i3 + 2] = z;
 
-      sizes[i] = (1.35 + Math.random() * 1.25) * (1.0 - dropFrac * 0.30);
-      depthFades[i] = Math.pow(1.0 - dropFrac, 1.80) * (0.68 + Math.random() * 0.28);
+      sizes[i] = (1.65 + Math.random() * 1.45) * (1.0 - dropFrac * 0.25);
+      depthFades[i] = Math.pow(1.0 - dropFrac, 1.65) * (0.76 + Math.random() * 0.24);
       phases[i] = Math.random() * Math.PI * 2.0;
     }
 
@@ -1560,7 +2064,18 @@ export class SnowIsland {
       this._camLocalTemp.copy(camera.position);
       this.group.worldToLocal(this._camLocalTemp);
       this.snowCapMaterial.uniforms.uCamLocalPos.value.copy(this._camLocalTemp);
+      this.rockMaterial.uniforms.uCamLocalPos.value.copy(this._camLocalTemp);
     }
+
+    // Rotate world-space moonlight & underside fill into local island space so light sweeps across jagged rock facets as island spins
+    this.group.getWorldQuaternion(this._invWorldQuat).invert();
+    this._rockKeyLocal.copy(this._rockKeyWorld).applyQuaternion(this._invWorldQuat);
+    this._rockFillLocal.copy(this._rockFillWorld).applyQuaternion(this._invWorldQuat);
+    const ringGlow = islandStyle.ringGlow ?? 1.0;
+    this.rockMaterial.uniforms.uKeyLightLocal.value.copy(this._rockKeyLocal);
+    this.rockMaterial.uniforms.uFillLightLocal.value.copy(this._rockFillLocal);
+    this.rockMaterial.uniforms.uLightBreath.value = lightBreath;
+    this.rockMaterial.uniforms.uRingGlow.value = ringGlow * treeOnly;
 
     const u = this.snowCapMaterial.uniforms;
     u.uLightPos.value.y = CENTER_PEAK_Y + (snow.lightHeight ?? 0.55) * R;
@@ -1580,14 +2095,35 @@ export class SnowIsland {
     this.sparkleMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
     this.sparkleMaterial.uniforms.uSparkle.value = snow.sparkle ?? 1.0;
 
-    // Part D rings & 30 stardust motes strictly visible only in TREE (zero residue in EXPLODE/PHOTO/SNOW)
+    // Aesthetic rings, golden mist aura & multi-scale stardust strictly visible only in TREE (zero residue in EXPLODE/PHOTO/SNOW)
     this.ringsGroup.visible = treeOnly > 0.01;
     if (this.ringsGroup.visible) {
-      this.innerRingMat.opacity = this.innerRingBaseOpacity * treeOnly;
-      this.outerRingMat.opacity = this.outerRingBaseOpacity * treeOnly;
+      const reducedVal = reducedMotion ? 1.0 : 0.0;
+      const uIn = this.innerRingMat.uniforms;
+      uIn.uTime.value = elapsedTime;
+      uIn.uOpacity.value = this.innerRingBaseOpacity * treeOnly;
+      uIn.uLightBreath.value = lightBreath;
+      uIn.uGlow.value = ringGlow;
+      uIn.uReducedMotion.value = reducedVal;
+
+      const uOut = this.outerRingMat.uniforms;
+      uOut.uTime.value = elapsedTime;
+      uOut.uOpacity.value = this.outerRingBaseOpacity * treeOnly;
+      uOut.uLightBreath.value = lightBreath;
+      uOut.uGlow.value = ringGlow;
+      uOut.uReducedMotion.value = reducedVal;
+
+      const uHalo = this.ringHaloMat.uniforms;
+      uHalo.uTime.value = elapsedTime;
+      uHalo.uOpacity.value = 0.64 * treeOnly;
+      uHalo.uLightBreath.value = lightBreath;
+      uHalo.uGlow.value = ringGlow;
+      uHalo.uReducedMotion.value = reducedVal;
+
       this.ringDustMaterial.uniforms.uTime.value = elapsedTime;
-      this.ringDustMaterial.uniforms.uOpacity.value = 0.85 * treeOnly;
-      this.ringDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+      this.ringDustMaterial.uniforms.uOpacity.value = 0.98 * treeOnly;
+      this.ringDustMaterial.uniforms.uGlow.value = ringGlow;
+      this.ringDustMaterial.uniforms.uReducedMotion.value = reducedVal;
     }
 
     // Part E 150 sparse #8bb8d6 bottom dust motes strictly visible only in TREE

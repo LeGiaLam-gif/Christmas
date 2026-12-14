@@ -265,6 +265,24 @@ export const snow = {
   sparkle: 1.0,
 };
 
+/**
+ * Cấu hình thẩm mĩ cho vòng sáng vàng hộp nhạc và khối đá đáy đảo gồ ghề gai góc (màn TREE).
+ */
+export const islandStyle = {
+  // Độ gồ ghề, gai góc và cắt cạnh của khối đá phía dưới đảo (0.7 = dịu; 1.15 = gai góc sắc nét; 1.4 = rất gắt)
+  rockRoughness: 1.18,
+  // Độ sâu kéo nhọn của các chóp đá đáy đảo (1.0 = chuẩn; 1.12 = thon nhọn có chiều sâu hơn)
+  rockDepthScale: 1.12,
+  // Bán kính vòng sáng trong (bội số của bán kính tán R; 1.84R ôm gọn ngay ngoài viền tuyết)
+  innerRingRadius: 1.84,
+  // Bán kính vòng sáng ngoài (bội số của bán kính tán R; 2.26R tạo khoảng cách thanh thoát giữa 2 vòng)
+  outerRingRadius: 2.26,
+  // Cường độ ánh sáng & vầng hào quang vàng mềm của 2 vòng sáng (0.7–1.3)
+  ringGlow: 1.0,
+  // Tổng số hạt bụi sao vàng siêu mịn & đốm sao 4 cánh trôi ngược chiều quanh 2 vòng sáng
+  ringDustCount: 380,
+};
+
 export const SNOW_CONFIG = {
   groundY: -3.90,
   moundRadius: 24.0,
