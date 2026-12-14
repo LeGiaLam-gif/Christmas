@@ -57,11 +57,10 @@ export class PostProcessing {
     const halfW = Math.max(2, Math.floor(width * 0.5));
     const halfH = Math.max(2, Math.floor(height * 0.5));
 
-    // Pass 1: Selective bloom composer (half-resolution, DPR 1, 4x MSAA so thin rings never alias into dots)
+    // Pass 1: Selective bloom composer (half-resolution, DPR 1 — zero MSAA overhead for >=50 FPS)
     const bloomTarget = new THREE.WebGLRenderTarget(halfW, halfH, {
       type: THREE.HalfFloatType,
       colorSpace: THREE.LinearSRGBColorSpace,
-      samples: 4,
     });
     this.bloomComposer = new EffectComposer(renderer, bloomTarget);
     this.bloomComposer.renderToScreen = false;
@@ -79,11 +78,10 @@ export class PostProcessing {
     );
     this.bloomComposer.addPass(this.bloomPass);
 
-    // Pass 2: Full-scene composer (4x MSAA for crisp continuous rings) + additive bloom blend + ACESFilmic OutputPass
+    // Pass 2: Full-scene composer + additive bloom blend + ACESFilmic OutputPass
     const finalTarget = new THREE.WebGLRenderTarget(width, height, {
       type: THREE.HalfFloatType,
       colorSpace: THREE.LinearSRGBColorSpace,
-      samples: 4,
     });
     this.finalComposer = new EffectComposer(renderer, finalTarget);
     this.finalComposer.setPixelRatio(Math.min(window.devicePixelRatio, 2));

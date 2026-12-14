@@ -282,15 +282,15 @@ function evalPointLitFactorJS(x, z) {
 }
 
 // ============================================================================
-// Custom Per-Pixel Snow Cap Shaders (all lighting & shadows in islandGroup local space!)
+// Custom Per-Pixel Snow Cap Shaders (GLSL3 with explicit textureLod -> zero HLSL warnings & 60 FPS!)
 // Uses continuous aSurfaceT (0..1 top, 1..2 rolled lip, 2..3 underside tuck) -> ZERO rim seam!
 // ============================================================================
 const SNOW_CAP_VERTEX_SHADER = /* glsl */ `
-  attribute float aSurfaceT; // 0..1 = top cap, 1..2 = rolled overhang drip lip, 2..3 = underside tuck
+  in float aSurfaceT; // 0..1 = top cap, 1..2 = rolled overhang drip lip, 2..3 = underside tuck
 
-  varying vec3 vLocalPos;
-  varying vec3 vLocalNormal;
-  varying float vSurfaceT;
+  out vec3 vLocalPos;
+  out vec3 vLocalNormal;
+  out float vSurfaceT;
 
   void main() {
     vLocalPos = position;
@@ -316,6 +316,8 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
   uniform float uContrast;
   uniform float uSparkle;
   uniform float uLightBreath;
+  uniform float uSnowBlend;
+  uniform float uExplode;
   uniform float uTime;
   uniform float uReducedMotion;
 
@@ -328,9 +330,11 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uRimColor;       // #9fc4ff
   uniform vec3 uUnderRockColor; // #2c4268
 
-  varying vec3 vLocalPos;
-  varying vec3 vLocalNormal;
-  varying float vSurfaceT;
+  in vec3 vLocalPos;
+  in vec3 vLocalNormal;
+  in float vSurfaceT;
+
+  out vec4 outColor;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(234.34, 435.345));
@@ -349,10 +353,10 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
   }
 
-  // Exact shared height(x, z) via hardware bilinear RGBA16F lookup (20x faster -> 60 FPS!)
+  // Exact shared height(x, z) via explicit LOD-0 bilinear RGBA16F fetch (zero mip-gradient overhead/warnings!)
   float sampleSnowHeight(vec2 p) {
     vec2 uv = p * uInvMapSpan + 0.5;
-    vec4 hm = texture2D(uHeightMap, uv);
+    vec4 hm = textureLod(uHeightMap, uv, 0.0);
     return uRimBaseY + hm.r + hm.g * uBumpHeight;
   }
 
@@ -378,19 +382,13 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     return smoothstep(0.0, 1.0, minShadow);
   }
 
-  // Soft high-frequency granular snow bump for fresh powdery snow tactility
+  // Fast single-octave granular snow bump for fresh powdery snow tactility (3 noise fetches -> >=50 FPS)
   vec2 evalSnowGrainDelta(vec3 p) {
-    vec2 q = (p.xz + vec2(p.y * 0.65, -p.y * 0.45)) / uR;
-    float eps = 0.016;
-    float f1 = 16.0;
-    float f2 = 34.0;
-
-    float c0 = valueNoise2D(q * f1) * 0.65 + valueNoise2D(q * f2 + vec2(11.3, 5.7)) * 0.35;
-    float cx = valueNoise2D((q + vec2(eps, 0.0)) * f1) * 0.65 +
-               valueNoise2D((q + vec2(eps, 0.0)) * f2 + vec2(11.3, 5.7)) * 0.35;
-    float cz = valueNoise2D((q + vec2(0.0, eps)) * f1) * 0.65 +
-               valueNoise2D((q + vec2(0.0, eps)) * f2 + vec2(11.3, 5.7)) * 0.35;
-
+    vec2 q = (p.xz + vec2(p.y * 0.65, -p.y * 0.45)) * (22.0 / uR);
+    float eps = 0.28;
+    float c0 = valueNoise2D(q);
+    float cx = valueNoise2D(q + vec2(eps, 0.0));
+    float cz = valueNoise2D(q + vec2(0.0, eps));
     return vec2(c0 - cx, c0 - cz);
   }
 
@@ -418,6 +416,11 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
+    // Early alpha discard in SNOW state skips all raymarching & noise on feathered outer rim pixels
+    float snowPlaneAlpha = 1.0 - smoothstep(0.32, 0.82, vSurfaceT);
+    float finalAlpha = mix(1.0, snowPlaneAlpha, uSnowBlend);
+    if (finalAlpha < 0.008) discard;
+
     vec3 P = vLocalPos;
     float radialDist = length(P.xz);
     vec3 V = normalize(uCamLocalPos - P);
@@ -427,7 +430,7 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     float lipFrac = clamp(vSurfaceT - 1.0, 0.0, 1.0);
     float tuckFrac = clamp(vSurfaceT - 2.0, 0.0, 1.0);
 
-    vec4 hmCenter = texture2D(uHeightMap, P.xz * uInvMapSpan + 0.5);
+    vec4 hmCenter = textureLod(uHeightMap, P.xz * uInvMapSpan + 0.5, 0.0);
 
     // 1. Macro surface normal (per-pixel heightmap normal on top cap, seamlessly blended to rolled lip normal)
     vec3 baseN = normalize(vLocalNormal);
@@ -456,13 +459,16 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     float lipSoftWrap = (1.0 - smoothstep(0.0, 0.62, lipFrac)) * (1.0 - topWeight) * 0.30;
     diff = max(diff, lipSoftWrap);
 
-    // 4. 16-step soft self-shadow raymarch on height() toward local uLightPos
+    // 4. 16-step soft self-shadow raymarch on height() toward local uLightPos (fades gently when tree explodes)
     float lipShadow = mix(0.68, 0.08, smoothstep(0.0, 0.78, lipFrac)) * (1.0 - tuckFrac);
     float shadowVis = lipShadow;
-    if (topWeight > 0.002) {
+    float rayActive = topWeight * (1.0 - smoothstep(0.65, 0.98, uExplode));
+    if (rayActive > 0.002) {
       float rawShadow = traceSnowShadow(P + vec3(0.0, 0.008 * uR, 0.0), uLightPos);
       float topShadow = mix(1.0, rawShadow, clamp(uShadowStrength, 0.0, 1.0));
-      shadowVis = mix(lipShadow, topShadow, topWeight);
+      shadowVis = mix(mix(lipShadow, 1.0, topWeight), topShadow, rayActive);
+    } else if (topWeight > 0.002) {
+      shadowVis = mix(lipShadow, 1.0, topWeight);
     }
 
     // 5. Soft contact shadows (trunk base + registered gift boxes) & subtle dappled foliage shadow
@@ -513,7 +519,7 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
       surfaceCol += glintTint * microGlint * sparkleMask * 0.72;
     }
 
-    gl_FragColor = vec4(surfaceCol, 1.0);
+    outColor = vec4(surfaceCol, finalAlpha);
   }
 `;
 
@@ -881,6 +887,7 @@ export class SnowIsland {
     geometry.computeVertexNormals();
 
     this.snowCapMaterial = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
       vertexShader: SNOW_CAP_VERTEX_SHADER,
       fragmentShader: SNOW_CAP_FRAGMENT_SHADER,
       uniforms: {
@@ -896,6 +903,8 @@ export class SnowIsland {
         uContrast: { value: snow.contrast ?? 1.0 },
         uSparkle: { value: snow.sparkle ?? 1.0 },
         uLightBreath: { value: 1.0 },
+        uSnowBlend: { value: 0.0 },
+        uExplode: { value: 0.0 },
         uTime: { value: 0.0 },
         uReducedMotion: { value: 0.0 },
 
@@ -908,7 +917,7 @@ export class SnowIsland {
         uRimColor: { value: new THREE.Color(0x9fc4ff) },
         uUnderRockColor: { value: new THREE.Color(0x2c4268) },
       },
-      transparent: false,
+      transparent: true,
       depthWrite: true,
     });
 
@@ -1189,8 +1198,8 @@ export class SnowIsland {
 
     const rInner = 1.85 * R;
     const rOuter = 2.15 * R;
-    const tubeInner = 0.0105 * R; // ~0.034 units: delicate hairline, never sub-pixel
-    const tubeOuter = 0.0085 * R; // ~0.028 units: delicate hairline, never sub-pixel
+    const tubeInner = 0.0115 * R; // ~0.037 units: sleek continuous line, >1 texel even at half-res without MSAA
+    const tubeOuter = 0.0098 * R; // ~0.032 units: sleek continuous line, zero raster dropout on mobile/desktop
     const yInner = RIM_BASE_Y - 0.14 * R;
     const yOuter = RIM_BASE_Y - 0.22 * R;
 
@@ -1465,9 +1474,9 @@ export class SnowIsland {
       positions[i3 + 1] = y;
       positions[i3 + 2] = z;
 
-      sizes[i] = (1.45 + Math.random() * 1.35) * (1.0 - dropFrac * 0.35);
+      sizes[i] = (1.75 + Math.random() * 1.55) * (1.0 - dropFrac * 0.30);
       // Progressively fainter downward
-      depthFades[i] = Math.pow(1.0 - dropFrac, 1.85) * (0.48 + Math.random() * 0.26);
+      depthFades[i] = Math.pow(1.0 - dropFrac, 1.65) * (0.62 + Math.random() * 0.30);
       phases[i] = Math.random() * Math.PI * 2.0;
     }
 
@@ -1533,8 +1542,11 @@ export class SnowIsland {
     u.uContrast.value = snow.contrast ?? 1.0;
     u.uSparkle.value = snow.sparkle ?? 1.0;
     u.uLightBreath.value = lightBreath;
+    u.uSnowBlend.value = snowBlend;
+    u.uExplode.value = explodeProgress;
     u.uTime.value = elapsedTime;
     u.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+    this.snowCapMaterial.depthWrite = snowBlend < 0.35;
 
     this.sparkleMaterial.uniforms.uTime.value = elapsedTime;
     this.sparkleMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
