@@ -357,7 +357,8 @@ class ChristmasExperienceApp {
       this.stateMachine.snowBlend,
       this.stateMachine.progress,
       lightBreath,
-      this.reducedMotion
+      this.reducedMotion,
+      this.sceneManager.camera
     );
     this.polaroidGallery.update(
       dt,

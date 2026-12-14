@@ -230,7 +230,7 @@ export const SNOW_TIMELINE = {
 };
 
 /**
- * Cờ bật/tắt và cấu hình chi tiết cho nền tuyết có khối.
+ * Cờ bật/tắt và cấu hình chi tiết cho nền tuyết & shader tô sáng mặt đảo.
  */
 export const snow = {
   // Bật/tắt hàng dấu chân nhỏ mờ (dự phòng cấu hình)
@@ -239,6 +239,18 @@ export const snow = {
   gifts: true,
   // Số lượng điểm lấp lánh nhỏ sáng tắt chậm lệch pha trên mặt đảo tuyết
   sparkleCount: 150,
+  // Chiều cao đèn ảo trên trục cây so với tâm mặt đảo (tính theo bội số bán kính tán R; mặc định 0.55R)
+  lightHeight: 0.55,
+  // Tầm lan của ánh vàng ấm #ffe2b0 từ gốc cây ra ngoài (tính theo bội số R; hết ấm ở 1.3R)
+  lightRange: 1.3,
+  // Hệ số độ cao của 12 gò tuyết nhỏ, vệt gió thổi và chỗ trũng trên mặt đảo (1.0 = chuẩn)
+  bumpHeight: 1.0,
+  // Độ đậm của bóng đổ mềm từ 16 bước dò gò tuyết về phía đèn (0.0 = tắt bóng, 1.0 = bóng tối đa)
+  shadowStrength: 0.85,
+  // Độ tương phản sáng/tối quanh ngưỡng smoothstep(0.05, 0.6) (1.0 = chuẩn; >1 gắt hơn; <1 dịu hơn)
+  contrast: 1.0,
+  // Cường độ các điểm tuyết lấp lánh nhỏ (sáng mạnh ở mặt được chiếu, gần tắt trong bóng)
+  sparkle: 1.0,
 };
 
 export const SNOW_CONFIG = {
