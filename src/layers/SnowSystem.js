@@ -981,9 +981,9 @@ export class SnowSystem {
 
     posAttr.needsUpdate = true;
 
-    // Update 15 foreground bokeh snowflakes (slow peripheral drift; dims smoothly in PHOTO)
+    // Update 15 foreground bokeh snowflakes (active on TREE; smoothly fades out in SNOW & EXPLODE/PHOTO)
     if (this.fgGeometry && this.fgMaterial) {
-      const fgVis = Math.max(0.0, 1.0 - explodeProgress * 0.65);
+      const fgVis = Math.max(0.0, 1.0 - Math.max(explodeProgress * 0.70, snowBlend * 1.15));
       this.fgMaterial.uniforms.uVisibility.value = fgVis;
       this.fgSnowPoints.visible = fgVis > 0.01;
 

@@ -796,7 +796,7 @@ export class ChristmasTree {
     starGeo.setIndex(indices);
     starGeo.computeVertexNormals();
 
-    this._starBaseColor = new THREE.Color(0xffffff).multiplyScalar(1.26);
+    this._starBaseColor = new THREE.Color(0xffffff).multiplyScalar(0.96);
     this.topperMaterial = new THREE.MeshBasicMaterial({
       vertexColors: true,
       color: this._starBaseColor.clone(),
@@ -900,9 +900,9 @@ export class ChristmasTree {
     const topperFade = Math.max(0.0, 1.0 - morph * 1.35);
     this.topperMaterial.color.copy(this._starBaseColor).multiplyScalar(lightBreath);
     this.topperMaterial.opacity = topperFade;
-    this.starHaloMaterial.uniforms.uOpacity.value = topperFade * 0.92;
+    this.starHaloMaterial.uniforms.uOpacity.value = topperFade * 0.58;
     this.starHaloMaterial.uniforms.uBreath.value = lightBreath;
-    this.starRaysMaterial.uniforms.uOpacity.value = topperFade * 0.95;
+    this.starRaysMaterial.uniforms.uOpacity.value = topperFade * 0.68;
     this.starRaysMaterial.uniforms.uBreath.value = lightBreath;
 
     this.topperGroup.visible = topperFade > 0.01;
