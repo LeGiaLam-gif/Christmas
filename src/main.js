@@ -115,11 +115,14 @@ class ChristmasExperienceApp {
       this.treeHitMesh
     );
     scene.add(this.islandGroup);
+    // Rings & counter-rotating golden stardust stay stationary in world yaw (do NOT rotate with islandGroup!)
+    scene.add(this.snowIsland.ringsGroup);
 
-    // Measure actual islandGroup + star halo geometry for 360-deg TREE safe-zone auto-framing (22%..82%)
+    // Measure actual islandGroup + star halo + outer stationary ring geometry for 360-deg TREE auto-framing
     this.sceneManager.setTreeFramingTargets(this.islandGroup, [
       this.christmasTree.group,
       this.snowIsland.group,
+      this.snowIsland.ringsGroup,
     ]);
 
     // SNOW landscape layers & actors (wide snow plain, distant village hills/pines/cottages/smoke & cream-gold particle girl)
@@ -333,9 +336,11 @@ class ChristmasExperienceApp {
       ? 0
       : Math.sin((this.elapsedTime * Math.PI * 2.0) / 6.0) * 0.095 * treeCamWeight;
     this.islandGroup.position.y = snowAnchorY + floatBobY;
-    // Rotate ONLY islandGroup around trunk axis; allow vertical pitch only when exploded in EXPLODE
+    // Rotate ONLY islandGroup around trunk axis; ringsGroup tracks position/bob & scale WITHOUT rotating!
     this.islandGroup.rotation.y = this.stateMachine.rotY;
     this.islandGroup.rotation.x = this.stateMachine.rotX * this.stateMachine.progress;
+    this.snowIsland.ringsGroup.position.copy(this.islandGroup.position);
+    this.snowIsland.ringsGroup.scale.copy(this.islandGroup.scale);
 
     // 4. Update 3D Actors & Layers
     const breathPeriod = Math.max(0.2, light.breathPeriod || 3.8);

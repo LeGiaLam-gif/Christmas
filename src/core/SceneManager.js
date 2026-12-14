@@ -299,6 +299,7 @@ export class SceneManager {
 
     for (const target of includedObjects) {
       if (!target) continue;
+      target.updateMatrixWorld(true);
       target.traverse((obj) => {
         if (!obj.visible) return;
         const isRenderable = obj.isMesh || obj.isPoints;

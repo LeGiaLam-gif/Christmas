@@ -534,7 +534,9 @@ const SPARKLE_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 // ============================================================================
-// Part D — 30 Golden Stardust Motes (#f7e3b5) Orbiting Around the Two Rings
+// Part D / Section 3 — Ultra-Fine Counter-Rotating Golden Stardust Along Both Rings
+// (Rings & stardust do NOT rotate with islandGroup; inner & outer streams glide slowly
+// in opposite directions in shimmering comet-like arcs so motion is clearly readable)
 // ============================================================================
 const RING_DUST_VERTEX_SHADER = /* glsl */ `
   attribute float aRadius;
@@ -543,6 +545,7 @@ const RING_DUST_VERTEX_SHADER = /* glsl */ `
   attribute float aYBase;
   attribute float aSize;
   attribute float aPhase;
+  attribute float aBright;
 
   uniform float uTime;
   uniform float uOpacity;
@@ -552,19 +555,20 @@ const RING_DUST_VERTEX_SHADER = /* glsl */ `
   varying float vAlpha;
 
   void main() {
-    float driftRate = mix(aSpeed, 0.0, uReducedMotion);
+    float driftRate = mix(aSpeed, aSpeed * 0.15, uReducedMotion);
     float ang = aBaseAngle + uTime * driftRate;
-    float bob = sin(uTime * 1.15 + aPhase) * 0.05 * (1.0 - uReducedMotion);
+    float bob = sin(uTime * 1.1 + aPhase) * 0.035 * (1.0 - uReducedMotion);
 
     vec3 pos = vec3(cos(ang) * aRadius, aYBase + bob, sin(ang) * aRadius);
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float twinkle = 0.55 + 0.45 * sin(uTime * 1.9 + aPhase * 3.0);
-    vAlpha = uOpacity * twinkle;
+    float twinkleWave = 0.62 + 0.38 * sin(uTime * 2.1 + aPhase * 3.0);
+    float twinkle = mix(twinkleWave, 0.85, uReducedMotion);
+    vAlpha = uOpacity * aBright * twinkle;
 
     float distScale = 15.0 / max(-mvPosition.z, 2.0);
-    gl_PointSize = clamp(aSize * distScale, 2.0, 4.6) * uPixelRatio;
+    gl_PointSize = clamp(aSize * distScale, 1.1, 3.0) * uPixelRatio;
   }
 `;
 
@@ -575,9 +579,35 @@ const RING_DUST_FRAGMENT_SHADER = /* glsl */ `
     if (vAlpha < 0.005) discard;
     float dist = length(gl_PointCoord - vec2(0.5));
     if (dist > 0.5) discard;
-    float soft = smoothstep(0.5, 0.04, dist);
-    // Warm #f7e3b5 stardust glow
-    gl_FragColor = vec4(vec3(0.969, 0.890, 0.710), soft * soft * vAlpha);
+    float soft = smoothstep(0.5, 0.05, dist);
+    // Warm golden stardust (#ffe7ad -> #f7e3b5)
+    gl_FragColor = vec4(vec3(1.0, 0.91, 0.72), soft * soft * vAlpha);
+  }
+`;
+
+// ============================================================================
+// Section 3 — Sculpted Tapering Underside Shader (fades smoothly at bottom tip into night sky)
+// ============================================================================
+const ROCK_UNDERSIDE_VERTEX_SHADER = /* glsl */ `
+  attribute float aDepth;
+  varying vec3 vColor;
+  varying float vDepth;
+
+  void main() {
+    vColor = color;
+    vDepth = aDepth;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const ROCK_UNDERSIDE_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vColor;
+  varying float vDepth;
+
+  void main() {
+    // Solid opaque upper 68% to cleanly occlude back half of rings, then smoothly dissolving into deep sky at bottom tip
+    float alpha = 1.0 - smoothstep(0.68, 1.0, vDepth) * 0.90;
+    gl_FragColor = vec4(vColor, alpha);
   }
 `;
 
@@ -884,7 +914,8 @@ export class SnowIsland {
   }
 
   /**
-   * Untouched rugged craggy inverted rock underside (preserved outer island shape).
+   * Section 3 — Thicker, smoothly tapering sculpted island underside that darkens & melts
+   * smoothly into the deep twilight night backdrop (#0a1528 / #132d47).
    */
   _buildRockUnderside() {
     const rockSegs = 96;
@@ -895,18 +926,19 @@ export class SnowIsland {
     const meta = [];
     const ringStarts = [];
 
-    const yBottom = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.12;
-    const tipX = 0.26 * R;
-    const tipZ = -0.14 * R;
+    // Thicker tapering underside (~0.88R below snow overhang) smoothly narrowing to an off-center keel
+    const yBottom = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.46;
+    const tipX = 0.20 * R;
+    const tipZ = -0.10 * R;
 
     for (let rIdx = 0; rIdx < rockRings; rIdx++) {
       const v = rIdx / rockRings;
-      const baseTaper = Math.pow(1.0 - v, 0.50);
-      const strataStep = Math.sin(v * Math.PI * 5.0) * 0.032 * Math.sin(v * Math.PI);
+      const baseTaper = Math.pow(1.0 - v, 0.54);
+      const strataStep = Math.sin(v * Math.PI * 4.0) * 0.024 * Math.sin(v * Math.PI);
       const centerShift = v * v * (3.0 - 2.0 * v);
       const cx = tipX * centerShift;
       const cz = tipZ * centerShift;
-      const cragEnv = Math.pow(Math.sin(v * Math.PI), 0.72);
+      const cragEnv = Math.pow(Math.sin(v * Math.PI), 0.75);
 
       ringStarts.push(positions.length / 3);
       for (let s = 0; s < rockSegs; s++) {
@@ -915,42 +947,37 @@ export class SnowIsland {
         const dripD = getDripDepth(a);
         const rimY = RIM_BASE_Y + getRimElevationOffset(a);
 
-        const rTop = rMax * 0.90;
-        const yTop = rimY - dripD * 0.48;
+        const rTop = rMax * 0.91;
+        const yTop = rimY - dripD * 0.45;
 
         const ca = Math.cos(a);
         const sa = Math.sin(a);
 
         const buttress =
-          0.55 * Math.sin(7.0 * a + 0.4 + v * 1.4) +
-          0.45 * Math.cos(11.0 * a - 1.1 - v * 1.9);
+          0.55 * Math.sin(7.0 * a + 0.4 + v * 1.2) +
+          0.45 * Math.cos(11.0 * a - 1.1 - v * 1.6);
 
-        const n1 = gradientNoise2D(ca * 3.1 + v * 2.4 + 7.2, sa * 3.1 - v * 2.1 + 2.1);
-        const n2 = gradientNoise2D(ca * 6.8 - v * 4.5 - 1.4, sa * 6.8 + v * 3.9 + 6.5);
-        const n3 = gradientNoise2D(ca * 12.5 + v * 7.2 + 12.1, sa * 12.5 - v * 6.4 - 4.3);
-        const sharpRidge1 = Math.pow(1.0 - Math.abs(n1), 1.75);
-        const sharpRidge2 = Math.pow(1.0 - Math.abs(n2), 1.65);
-
-        const spurMask = Math.max(0.0, Math.sin(3.0 * a - 0.8)) * Math.sin(v * Math.PI);
-        const spurDrop = spurMask * 0.14 * R * sharpRidge1;
+        const n1 = gradientNoise2D(ca * 2.8 + v * 2.2 + 7.2, sa * 2.8 - v * 1.9 + 2.1);
+        const n2 = gradientNoise2D(ca * 6.0 - v * 4.0 - 1.4, sa * 6.0 + v * 3.4 + 6.5);
+        const sharpRidge1 = Math.pow(1.0 - Math.abs(n1), 1.6);
+        const sharpRidge2 = Math.pow(1.0 - Math.abs(n2), 1.5);
 
         const radialCrag =
-          ((sharpRidge1 - 0.42) * 0.44 +
-            (sharpRidge2 - 0.45) * 0.22 +
-            buttress * 0.13 +
-            n3 * 0.08) *
+          ((sharpRidge1 - 0.44) * 0.34 +
+            (sharpRidge2 - 0.45) * 0.16 +
+            buttress * 0.10) *
           R *
           cragEnv;
-        const verticalCrag = ((sharpRidge1 - 0.45) * 0.14 + n2 * 0.08 + n3 * 0.035) * R * cragEnv;
+        const verticalCrag = ((sharpRidge1 - 0.45) * 0.10 + n2 * 0.055) * R * cragEnv;
 
         const r = Math.max(0.03 * R, rTop * (baseTaper + strataStep) + radialCrag);
         const x = cx + ca * r;
         const z = cz + sa * r;
-        const y = yTop + (yBottom - yTop) * Math.pow(v, 0.84) - spurDrop + verticalCrag;
+        const y = yTop + (yBottom - yTop) * Math.pow(v, 0.86) + verticalCrag;
 
         const ridgeMask = Math.max(
           0.0,
-          Math.min(1.0, 0.5 + (sharpRidge1 - 0.45) * 0.9 + buttress * 0.28 + n2 * 0.25)
+          Math.min(1.0, 0.5 + (sharpRidge1 - 0.45) * 0.8 + buttress * 0.24 + n2 * 0.20)
         );
 
         positions.push(x, y, z);
@@ -960,7 +987,7 @@ export class SnowIsland {
 
     const bottomPoleIdx = positions.length / 3;
     positions.push(tipX, yBottom, tipZ);
-    meta.push({ v: 1.0, ridgeMask: 0.25 });
+    meta.push({ v: 1.0, ridgeMask: 0.20 });
 
     for (let i = 0; i < ringStarts.length - 1; i++) {
       const curr = ringStarts[i];
@@ -992,6 +1019,7 @@ export class SnowIsland {
     const outPos = new Float32Array(triCount * 9);
     const outNorm = new Float32Array(triCount * 9);
     const outCol = new Float32Array(triCount * 9);
+    const outDepth = new Float32Array(triCount * 3);
 
     const pA = new THREE.Vector3();
     const pB = new THREE.Vector3();
@@ -1001,8 +1029,9 @@ export class SnowIsland {
     const faceN = new THREE.Vector3();
     const vN = new THREE.Vector3();
 
-    const cTop = new THREE.Color(0x2c4268);
-    const cBot = new THREE.Color(0x0d1830);
+    const cTop = new THREE.Color(0x2f4870);
+    const cMid = new THREE.Color(0x162b49);
+    const cBot = new THREE.Color(0x0d1b33); // blends softly into deep sky (#0a1528..#132d47)
     const tmp = new THREE.Color();
     const L = this._rockLightDir;
 
@@ -1028,16 +1057,17 @@ export class SnowIsland {
       for (let k = 0; k < 3; k++) {
         const idx = verts[k].idx;
         const p = verts[k].p;
-        const outBase = (t * 3 + k) * 3;
+        const vOut = t * 3 + k;
+        const outBase = vOut * 3;
 
         outPos[outBase] = p.x;
         outPos[outBase + 1] = p.y;
         outPos[outBase + 2] = p.z;
 
         vN.set(
-          smoothNormAttr.getX(idx) * 0.42 + faceN.x * 0.58,
-          smoothNormAttr.getY(idx) * 0.42 + faceN.y * 0.58,
-          smoothNormAttr.getZ(idx) * 0.42 + faceN.z * 0.58
+          smoothNormAttr.getX(idx) * 0.50 + faceN.x * 0.50,
+          smoothNormAttr.getY(idx) * 0.50 + faceN.y * 0.50,
+          smoothNormAttr.getZ(idx) * 0.50 + faceN.z * 0.50
         ).normalize();
 
         outNorm[outBase] = vN.x;
@@ -1045,13 +1075,17 @@ export class SnowIsland {
         outNorm[outBase + 2] = vN.z;
 
         const m = meta[idx];
-        const depthT = Math.pow(m.v, 0.92);
-        const creviceDarken = (1.0 - m.ridgeMask) * 0.36;
-        const rockMix = Math.min(1.0, depthT * 0.85 + creviceDarken);
-        tmp.copy(cTop).lerp(cBot, rockMix);
+        outDepth[vOut] = m.v;
+
+        const creviceDarken = (1.0 - m.ridgeMask) * 0.28;
+        if (m.v < 0.45) {
+          tmp.copy(cTop).lerp(cMid, Math.min(1.0, (m.v / 0.45) + creviceDarken * 0.6));
+        } else {
+          tmp.copy(cMid).lerp(cBot, Math.min(1.0, ((m.v - 0.45) / 0.55) + creviceDarken * 0.4));
+        }
 
         const ndl = Math.max(0.0, vN.x * L.x + vN.y * L.y + vN.z * L.z);
-        const shade = 0.75 + 0.25 * ndl;
+        const shade = 0.78 + 0.22 * ndl;
 
         outCol[outBase] = tmp.r * shade;
         outCol[outBase + 1] = tmp.g * shade;
@@ -1065,10 +1099,14 @@ export class SnowIsland {
     geometry.setAttribute('position', new THREE.BufferAttribute(outPos, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(outNorm, 3));
     geometry.setAttribute('color', new THREE.BufferAttribute(outCol, 3));
+    geometry.setAttribute('aDepth', new THREE.BufferAttribute(outDepth, 1));
 
-    this.rockMaterial = new THREE.MeshBasicMaterial({
+    this.rockMaterial = new THREE.ShaderMaterial({
+      vertexShader: ROCK_UNDERSIDE_VERTEX_SHADER,
+      fragmentShader: ROCK_UNDERSIDE_FRAGMENT_SHADER,
       vertexColors: true,
-      toneMapped: false,
+      transparent: true,
+      depthWrite: true,
     });
 
     this.rockMesh = new THREE.Mesh(geometry, this.rockMaterial);
@@ -1142,22 +1180,19 @@ export class SnowIsland {
   }
 
   /**
-   * Part D — Two continuous smooth glowing gold rings (#f7e3b5, tubularSegments 256):
-   * - Inner ring: radius 1.85R, opacity 0.60
-   * - Outer ring: radius 2.15R, opacity 0.35
-   * - Non-subpixel tube thickness + 4x MSAA guarantees zero dashed/dotted dropouts
-   * - Depth-tested behind opaque snow cap & craggy rock (back half properly occluded)
-   * - 30 golden stardust motes drifting smoothly around both rings
+   * Section 3 — Two continuous glowing gold rings (#f7e3b5, tubularSegments 256) +
+   * 160 ultra-fine golden stardust sparks gliding slowly in OPPOSITE directions along the two rings.
+   * Exposed as `this.ringsGroup` (added directly to Scene in main.js so rings & stardust NEVER rotate with islandGroup!).
    */
   _buildMusicBoxRings() {
     this.ringsGroup = new THREE.Group();
 
     const rInner = 1.85 * R;
     const rOuter = 2.15 * R;
-    const tubeInner = 0.0115 * R; // ~0.037 units: sleek continuous line, >1 texel even at half-res without MSAA
-    const tubeOuter = 0.0098 * R; // ~0.032 units: sleek continuous line, zero raster dropout on mobile/desktop
-    const yInner = RIM_BASE_Y - 0.14 * R;
-    const yOuter = RIM_BASE_Y - 0.22 * R;
+    const tubeInner = 0.0102 * R;
+    const tubeOuter = 0.0086 * R;
+    const yInner = RIM_BASE_Y - 0.15 * R;
+    const yOuter = RIM_BASE_Y - 0.23 * R;
 
     const ringColor = new THREE.Color(0xf7e3b5);
 
@@ -1198,8 +1233,9 @@ export class SnowIsland {
     this.outerRing.renderOrder = 3;
     this.outerRing.layers.enable(BLOOM_LAYER);
 
-    // 30 golden stardust motes orbiting around & between the two rings
-    const dustCount = 30;
+    // 160 ultra-fine golden stardust sparks arranged in shimmering comet-like arcs along both rings:
+    // Inner ring glides counter-clockwise (+0.26 rad/s); outer ring glides clockwise (-0.19 rad/s)
+    const dustCount = 160;
     const dummyPos = new Float32Array(dustCount * 3);
     const radii = new Float32Array(dustCount);
     const baseAngles = new Float32Array(dustCount);
@@ -1207,21 +1243,33 @@ export class SnowIsland {
     const yBases = new Float32Array(dustCount);
     const sizes = new Float32Array(dustCount);
     const phases = new Float32Array(dustCount);
+    const brights = new Float32Array(dustCount);
 
     for (let i = 0; i < dustCount; i++) {
-      const onInner = i < 16;
+      const onInner = i < 80;
+      const localIdx = onInner ? i : i - 80;
       const baseR = onInner ? rInner : rOuter;
       const baseY = onInner ? yInner : yOuter;
-      const r = baseR + (Math.random() - 0.5) * (0.14 * R);
-      const ang = (i / (onInner ? 16 : 14)) * Math.PI * 2.0 + Math.random() * 0.35;
-      const y = baseY + (Math.random() - 0.5) * (0.08 * R);
+
+      // Group sparks into 3 graceful luminous comet clusters + trailing wisps so counter-rotation reads clearly
+      const clusterId = localIdx % 3;
+      const clusterHead = (clusterId / 3.0) * Math.PI * 2.0 + (onInner ? 0.3 : 1.4);
+      const trailFrac = Math.pow(Math.random(), 1.65); // denser near comet head, tapering back
+      const trailDir = onInner ? -1.0 : 1.0; // trail lags behind motion direction
+      const ang = clusterHead + trailDir * trailFrac * 1.55 + (Math.random() - 0.5) * 0.14;
+
+      const radialScatter = (Math.random() - 0.5) * (0.09 + 0.08 * trailFrac) * R;
+      const r = baseR + radialScatter;
+      const y = baseY + (Math.random() - 0.5) * (0.065 * R);
 
       radii[i] = r;
       baseAngles[i] = ang;
-      speeds[i] = (onInner ? 0.14 : -0.10) * (0.75 + Math.random() * 0.5);
+      // Strict opposite directions, slow & legible
+      speeds[i] = onInner ? 0.26 : -0.19;
       yBases[i] = y;
-      sizes[i] = 2.0 + Math.random() * 1.5;
+      sizes[i] = 1.05 + (1.0 - trailFrac) * 1.15 + Math.random() * 0.55;
       phases[i] = Math.random() * Math.PI * 2.0;
+      brights[i] = (0.42 + 0.58 * (1.0 - trailFrac)) * (onInner ? 1.0 : 0.82);
 
       const i3 = i * 3;
       dummyPos[i3] = Math.cos(ang) * r;
@@ -1237,19 +1285,20 @@ export class SnowIsland {
     dustGeo.setAttribute('aYBase', new THREE.BufferAttribute(yBases, 1));
     dustGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+    dustGeo.setAttribute('aBright', new THREE.BufferAttribute(brights, 1));
 
     this.ringDustMaterial = new THREE.ShaderMaterial({
       vertexShader: RING_DUST_VERTEX_SHADER,
       fragmentShader: RING_DUST_FRAGMENT_SHADER,
       uniforms: {
         uTime: { value: 0 },
-        uOpacity: { value: 0.85 },
+        uOpacity: { value: 0.92 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
         uReducedMotion: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
-      blending: THREE.NormalBlending,
+      blending: THREE.AdditiveBlending,
     });
 
     this.ringDustPoints = new THREE.Points(dustGeo, this.ringDustMaterial);
@@ -1258,7 +1307,7 @@ export class SnowIsland {
     this.ringDustPoints.userData.hideInBloom = true;
 
     this.ringsGroup.add(this.innerRing, this.outerRing, this.ringDustPoints);
-    this.group.add(this.ringsGroup);
+    // Intentionally NOT added to this.group: added to scene in main.js so rings & stardust do NOT rotate with island!
   }
 
   /**
@@ -1425,39 +1474,37 @@ export class SnowIsland {
   }
 
   /**
-   * Part E — 150 sparse pale-blue dust motes (#8bb8d6) fading gradually downward beneath the craggy rock underside.
+   * Section 3 — 40 delicate small pale-blue dust motes (#8bb8d6) fading progressively downward under the island.
    */
   _buildBottomDust() {
-    const count = 150;
+    const count = 40;
     const positions = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const depthFades = new Float32Array(count);
     const phases = new Float32Array(count);
 
-    const rockBottomY = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.12;
-    const dustStartY = RIM_BASE_Y - 0.30 * R;
-    const maxDrop = 0.85 * R;
+    const rockBottomY = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.46;
+    const dustStartY = RIM_BASE_Y - 0.34 * R;
+    const maxDrop = 0.72 * R;
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
-      const dropFrac = Math.pow(Math.random(), 0.85); // 0 = near rock flanks, 1 = deepest faint mist
+      const dropFrac = Math.pow(Math.random(), 0.85);
       const ang = Math.random() * Math.PI * 2.0;
-      const maxRAtDepth = ISLAND_RADIUS * (0.86 - dropFrac * 0.44);
+      const maxRAtDepth = ISLAND_RADIUS * (0.78 - dropFrac * 0.44);
       const r = Math.sqrt(Math.random()) * maxRAtDepth;
 
-      // Follow the inverted rocky hull downwards so dust trails naturally below the craggy peak
-      const centerConeOffset = (1.0 - r / Math.max(ISLAND_RADIUS, 0.1)) * (dustStartY - rockBottomY) * 0.82;
-      const x = Math.cos(ang) * r + 0.14 * R * dropFrac;
-      const z = Math.sin(ang) * r - 0.08 * R * dropFrac;
+      const centerConeOffset = (1.0 - r / Math.max(ISLAND_RADIUS, 0.1)) * (dustStartY - rockBottomY) * 0.76;
+      const x = Math.cos(ang) * r + 0.12 * R * dropFrac;
+      const z = Math.sin(ang) * r - 0.06 * R * dropFrac;
       const y = dustStartY - centerConeOffset - dropFrac * maxDrop;
 
       positions[i3] = x;
       positions[i3 + 1] = y;
       positions[i3 + 2] = z;
 
-      sizes[i] = (1.75 + Math.random() * 1.55) * (1.0 - dropFrac * 0.30);
-      // Progressively fainter downward
-      depthFades[i] = Math.pow(1.0 - dropFrac, 1.65) * (0.62 + Math.random() * 0.30);
+      sizes[i] = (1.35 + Math.random() * 1.25) * (1.0 - dropFrac * 0.30);
+      depthFades[i] = Math.pow(1.0 - dropFrac, 1.80) * (0.68 + Math.random() * 0.28);
       phases[i] = Math.random() * Math.PI * 2.0;
     }
 
