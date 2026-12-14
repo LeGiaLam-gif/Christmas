@@ -72,13 +72,16 @@ const ISLAND_FRAGMENT_SHADER = /* glsl */ `
     snowCol = mix(snowCol, uWarmGlow * 0.32, clamp(warmMask * 0.76, 0.0, 0.76));
     snowCol += uWarmGlow * tightCore * (1.0 - uExplode * 0.55) * 0.075;
 
-    // Rounded bevel darkening & seamless fade into dark navy sky (TREE) or wide snow plain (SNOW)
+    // Rounded bevel darkening in TREE; seamlessly feather outer island into the wide snow plain in SNOW
     vec3 darkPerimeter = mix(uEdgeDarkColor, uSnowEdgeTint, uSnowBlend);
     float rimFade = smoothstep(0.62, 0.98, radialNorm);
-    snowCol = mix(snowCol, darkPerimeter, rimFade * (1.0 - uSnowBlend * 0.78));
+    snowCol = mix(snowCol, darkPerimeter, rimFade * (1.0 - uSnowBlend * 0.85));
 
     snowCol = min(snowCol, vec3(0.32));
-    float alpha = 1.0 - smoothstep(0.68, 0.995, radialNorm);
+    float treeAlpha = 1.0 - smoothstep(0.68, 0.995, radialNorm);
+    // In SNOW, feather the island smoothly from inner base glow outward so zero sharp seam appears on the wide plain
+    float snowAlpha = 1.0 - smoothstep(0.18, 0.72, radialNorm);
+    float alpha = mix(treeAlpha, snowAlpha * 0.85, uSnowBlend);
 
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(snowCol, alpha);
@@ -290,7 +293,7 @@ export class SnowIsland {
     });
 
     this.islandMesh = new THREE.Mesh(geometry, this.islandMaterial);
-    this.islandMesh.renderOrder = 0;
+    this.islandMesh.renderOrder = 1;
     this.islandMesh.userData.hideInBloom = true;
     this.group.add(this.islandMesh);
   }
@@ -419,13 +422,13 @@ export class SnowIsland {
     });
 
     // 5 small handcrafted gifts (gold, warm brown, cream) distributed around the island,
-    // kept at r >= 1.35 so NONE ever cover the central trunk from any 360-deg angle
+    // kept at r = 1.15..1.65 so NONE cover the central trunk and NONE touch the bottom click prompt while rotating 360 deg
     const giftSpecs = [
-      { x: -1.42, z: 1.28, w: 0.40, h: 0.32, d: 0.38, color: 0x6b4126, ribbon: goldRibbonMat, rotY: 0.44, tiltX: 0.04, tiltZ: -0.05 },
-      { x: -0.92, z: 1.66, w: 0.30, h: 0.36, d: 0.30, color: 0xeee4cf, ribbon: goldRibbonMat, rotY: -0.38, tiltX: -0.03, tiltZ: 0.04 },
-      { x: 1.36, z: 1.38, w: 0.38, h: 0.28, d: 0.36, color: 0xd2a442, ribbon: creamRibbonMat, rotY: 0.62, tiltX: 0.04, tiltZ: 0.04 },
-      { x: 1.98, z: -0.82, w: 0.36, h: 0.34, d: 0.34, color: 0xe9dec8, ribbon: goldRibbonMat, rotY: -0.72, tiltX: -0.04, tiltZ: -0.04 },
-      { x: -1.78, z: -1.22, w: 0.42, h: 0.28, d: 0.38, color: 0x5c3720, ribbon: goldRibbonMat, rotY: 0.95, tiltX: 0.03, tiltZ: 0.05 },
+      { x: -1.16, z: 0.96, w: 0.36, h: 0.29, d: 0.34, color: 0x6b4126, ribbon: goldRibbonMat, rotY: 0.44, tiltX: 0.04, tiltZ: -0.05 },
+      { x: -0.72, z: 1.24, w: 0.28, h: 0.33, d: 0.28, color: 0xeee4cf, ribbon: goldRibbonMat, rotY: -0.38, tiltX: -0.03, tiltZ: 0.04 },
+      { x: 1.14, z: 1.04, w: 0.35, h: 0.26, d: 0.33, color: 0xd2a442, ribbon: creamRibbonMat, rotY: 0.62, tiltX: 0.04, tiltZ: 0.04 },
+      { x: 1.52, z: -0.68, w: 0.33, h: 0.31, d: 0.31, color: 0xe9dec8, ribbon: goldRibbonMat, rotY: -0.72, tiltX: -0.04, tiltZ: -0.04 },
+      { x: -1.38, z: -0.92, w: 0.38, h: 0.26, d: 0.34, color: 0x5c3720, ribbon: goldRibbonMat, rotY: 0.95, tiltX: 0.03, tiltZ: 0.05 },
     ];
 
     const bowLoopGeo = new THREE.TorusGeometry(0.052, 0.014, 8, 18);
@@ -509,6 +512,8 @@ export class SnowIsland {
   update(elapsedTime, snowBlend = 0, explodeProgress = 0) {
     this.islandMaterial.uniforms.uSnowBlend.value = snowBlend;
     this.islandMaterial.uniforms.uExplode.value = explodeProgress;
+    // Turn off depthWrite on the feathered island overlay during SNOW so it blends seamlessly over the wide snow plain
+    this.islandMaterial.depthWrite = snowBlend < 0.35;
     this.sparkleMaterial.uniforms.uTime.value = elapsedTime;
     this.giftsGroup.visible = Boolean(snow.gifts);
   }

@@ -93,12 +93,13 @@ export const COLORS = {
   polaroidFrame: 0xd8d8d8,
   polaroidPhotoTint: 0xd6d6d6,
 
-  // Thành phần cảnh SNOW
-  houseBodyRed: 0xc83737,
-  houseRoofSnow: 0xe6effc,
-  houseWindowGlow: 0xffcf66,
-  silhouettePink: 0xe07ad4,
-  silhouettePurple: 0xa46ef0,
+  // Thành phần cảnh SNOW: làng xa & cô gái hạt vàng kem
+  houseBodyRed: 0x3a2c38,
+  houseRoofSnow: 0xdce6f5,
+  houseWindowGlow: 0xffd56e,
+  girlCream: 0xfff5db,
+  girlGold: 0xf4d284,
+  girlWarmAmber: 0xdba952,
 };
 
 export const BLOOM_CONFIG = {
@@ -178,44 +179,49 @@ export const HAND_CONFIG = {
 };
 
 export const SNOW_TIMELINE = {
-  treeScaleInSnow: 0.85,
-  treeViewportShiftRatio: 0.24,
-  messageDelaySeconds: 3.0,
-  wordDelaySeconds: 0.24,
-  signatureExtraDelay: 0.55,
+  // Tỉ lệ thu nhỏ nhẹ của cụm đảo + cây ở cảnh SNOW trên màn ngang
+  treeScaleInSnow: 0.84,
+  // Độ lệch tâm sang phải ở màn ngang: 0.50 + 0.22 = 72% chiều ngang màn hình
+  treeViewportShiftRatio: 0.22,
+  // Độ trễ hiện lời nhắn góc trên trái (giây)
+  messageDelaySeconds: 2.0,
 };
 
 /**
  * Cờ bật/tắt và cấu hình chi tiết cho nền tuyết có khối.
  */
 export const snow = {
-  // Bật/tắt hàng dấu chân nhỏ mờ đi từ góc trái đến gốc cây
+  // Bật/tắt hàng dấu chân nhỏ mờ (dự phòng cấu hình)
   footprints: true,
-  // Bật/tắt 3 hộp quà nhỏ đỏ rượu & kem thắt nơ vàng nằm lún trong tuyết
+  // Bật/tắt 5 hộp quà nhỏ trên đảo tuyết
   gifts: true,
-  // Số lượng điểm lấp lánh nhỏ sáng tắt chậm lệch pha trên mặt tuyết
+  // Số lượng điểm lấp lánh nhỏ sáng tắt chậm lệch pha trên mặt đảo tuyết
   sparkleCount: 150,
 };
 
 export const SNOW_CONFIG = {
   groundY: -3.90,
-  moundRadius: 12.0,
-  groundParticleCount: 8000,
+  moundRadius: 24.0,
+  groundParticleCount: 5500,
   groundSparkleCount: snow.sparkleCount,
 
   farCount: 500,
   midCount: 250,
   nearCount: 40,
-  volumeWidth: 26,
+  volumeWidth: 28,
   topY: 7.4,
 };
 
-export const FLOATING_HOUSES_CONFIG = {
-  count: 4,
+export const VILLAGE_CONFIG = {
+  // Số ngôi nhà xa trên đồi tuyết (6-8 ngôi nhà)
+  houseCount: 7,
+  // Số cây thông nhỏ rải trên đồi xa
+  pineCount: 34,
 };
 
 export const SILHOUETTE_CONFIG = {
-  particleCount: 5500,
-  glbUrl: null,
-  position: { x: -2.6, y: -1.35, z: -2.4 },
+  // Đường dẫn ảnh PNG nền trong suốt để lấy mẫu điểm ảnh tạo cô gái hạt
+  imageUrl: '/public/silhouette.png',
+  // Tổng số hạt vàng kem tạo hình cô gái quay nhìn cây
+  particleCount: 5200,
 };

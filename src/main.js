@@ -9,12 +9,11 @@ import { InputFallback } from './systems/InputFallback.js';
 import { AudioController } from './systems/AudioController.js';
 import { ChristmasTree } from './actors/ChristmasTree.js';
 import { PolaroidGallery } from './actors/PolaroidGallery.js';
-import { Snowman } from './actors/Snowman.js';
 import { PointCloudCharacters } from './actors/PointCloudCharacters.js';
 import { Starfield } from './layers/Starfield.js';
 import { SnowIsland } from './layers/SnowIsland.js';
 import { SnowSystem } from './layers/SnowSystem.js';
-import { FloatingHouses } from './layers/FloatingHouses.js';
+import { DistantVillage } from './layers/DistantVillage.js';
 import { HandSkeletonCanvas } from './ui/HandSkeletonCanvas.js';
 import { StoryOverlay } from './ui/StoryOverlay.js';
 
@@ -65,7 +64,8 @@ class ChristmasExperienceApp {
       this.snowIsland.onResize();
       this.starfield.onResize();
       this.snowSystem.onResize();
-      this.pointCloudCharacters.onResize();
+      this.distantVillage.onResize();
+      this.pointCloudCharacters.onResize(this.sceneManager.camera);
     });
   }
 
@@ -104,16 +104,15 @@ class ChristmasExperienceApp {
     );
     scene.add(this.islandGroup);
 
-    // SNOW Story layers & actors (hidden during TREE/EXPLODE/PHOTO)
+    // SNOW landscape layers & actors (wide snow plain, distant village hills/pines/cottages/smoke & cream-gold particle girl)
     this.snowSystem = new SnowSystem();
-    this.snowman = new Snowman();
-    this.floatingHouses = new FloatingHouses();
+    this.distantVillage = new DistantVillage();
     this.pointCloudCharacters = new PointCloudCharacters();
+    this.pointCloudCharacters.updateLayout(this.sceneManager.camera);
 
     scene.add(
       this.snowSystem.group,
-      this.snowman.group,
-      this.floatingHouses.group,
+      this.distantVillage.group,
       this.pointCloudCharacters.group
     );
   }
@@ -294,11 +293,11 @@ class ChristmasExperienceApp {
     );
     this.islandGroup.position.x = this.stateMachine.treeOffsetX;
     this.islandGroup.scale.setScalar(this.stateMachine.treeScale);
-    // Keep island + trunk base anchored cleanly onto the wide snow landscape height when scaled & shifted in SNOW
-    const targetGroundY = getSnowMoundHeight(this.stateMachine.treeOffsetX, 0);
+    // Keep island rim nestled seamlessly into the wide snow ground when scaled & shifted right in SNOW
     const originGroundY = getSnowMoundHeight(0, 0);
+    const wideSnowY = -3.68;
     this.islandGroup.position.y =
-      (targetGroundY - originGroundY * this.stateMachine.treeScale) * this.stateMachine.snowBlend;
+      (wideSnowY - originGroundY * this.stateMachine.treeScale) * this.stateMachine.snowBlend;
     // Rotate ONLY islandGroup around trunk axis; allow vertical pitch only when exploded in EXPLODE
     this.islandGroup.rotation.y = this.stateMachine.rotY;
     this.islandGroup.rotation.x = this.stateMachine.rotX * this.stateMachine.progress;
@@ -322,7 +321,7 @@ class ChristmasExperienceApp {
       this.sceneManager.camera
     );
 
-    // Shared snow mound & 3-layer falling snow stay active across TREE, EXPLODE, PHOTO & SNOW
+    // Independent falling snow (all states) + wide SNOW landscape + distant village + cream-gold girl
     this.snowSystem.update(
       dt,
       this.elapsedTime,
@@ -330,10 +329,9 @@ class ChristmasExperienceApp {
       this.stateMachine.progress,
       this.stateMachine.treeOffsetX
     );
-    this.snowman.update(this.elapsedTime, this.stateMachine.snowBlend);
-    this.floatingHouses.update(
+    this.distantVillage.update(
+      dt,
       this.elapsedTime,
-      this.stateMachine.snowTime,
       this.stateMachine.snowBlend
     );
     this.pointCloudCharacters.update(

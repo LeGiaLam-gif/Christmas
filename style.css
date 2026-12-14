@@ -111,13 +111,13 @@ body {
 /* Bottom-center click-to-unwrap invite on TREE screen */
 .tree-click-hint {
   position: fixed;
-  bottom: clamp(18px, 3vh, 30px);
+  bottom: clamp(10px, 1.8vh, 18px);
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   background: none;
   border: none;
   color: rgba(244, 232, 208, 0.78);

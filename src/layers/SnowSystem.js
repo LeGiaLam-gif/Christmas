@@ -56,32 +56,20 @@ const MOUND_FRAGMENT_SHADER = /* glsl */ `
     vec3 shadowTone = uShadowColor * mix(0.46, 0.56, uSnowBlend);
     vec3 snowCol = mix(shadowTone, litNocturnal, litFactor);
 
-    // 1. Soft cool tree-canopy contact shadow directly under the wide lower pine skirt
+    // Soft warm glow cast from the right-shifted tree AND subtle champagne glow beneath the left particle girl
     float distGlow = length(p - vec2(uGlowCenterX, 0.0));
-    float canopyShade = smoothstep(4.2, 1.35, distGlow) * smoothstep(0.65, 1.65, distGlow) * (1.0 - uExplode * 0.8);
-    snowCol = mix(snowCol, shadowTone * 0.36, canopyShade * 0.68);
+    float tightCore = exp(-(distGlow * distGlow) / 3.2);
+    float softSpill = exp(-(distGlow * distGlow) / 14.0);
+    float warmMask = (tightCore * 0.65 + softSpill * 0.28) * (1.0 - uExplode * 0.55);
+    snowCol = mix(snowCol, uWarmGlow * 0.30, clamp(warmMask * 0.70, 0.0, 0.70));
 
-    // 2. Deepen background snow slopes directly BEHIND the lower foliage (z < -0.3)
-    //    so bottom teal needles sit cleanly over dark nocturnal depth while foreground snow stays bright & sculpted
-    float behindTree = smoothstep(0.6, -3.4, vWorldPos.z) * (1.0 - smoothstep(2.4, 5.6, abs(vWorldPos.x - uGlowCenterX)));
-    snowCol = mix(snowCol, uEdgeDarkColor * 0.95, behindTree * 0.76 * (1.0 - uExplode * 0.7));
-
-    // 3. Warm golden glow cast downward from the tree: richest right at trunk base, fading softly outward
-    float tightCore = exp(-(distGlow * distGlow) / 1.75);
-    float softSpill = exp(-(distGlow * distGlow) / 6.8);
-    float warmMask = (tightCore * 0.88 + softSpill * 0.30) * (1.0 - uExplode * 0.55);
-    snowCol = mix(snowCol, uWarmGlow * 0.32, clamp(warmMask * 0.78, 0.0, 0.78));
-    snowCol += uWarmGlow * tightCore * (1.0 - uExplode * 0.55) * 0.075;
-
-    // Fade outer edge smoothly into the dark night backdrop (zero hard horizon line)
+    // Fade outer edge smoothly into the dark navy winter horizon (zero hard cutoff)
     vec3 darkPerimeter = mix(uEdgeDarkColor, uSnowEdgeTint, uSnowBlend);
-    float rimFade = smoothstep(0.38, 0.88, radialNorm);
-    snowCol = mix(snowCol, darkPerimeter, rimFade * 0.90);
+    float rimFade = smoothstep(0.45, 0.94, radialNorm);
+    snowCol = mix(snowCol, darkPerimeter, rimFade * 0.92);
 
-    // Strictly dimmer than the topper star & zero bloom;
-    // Wide snow plain fades in smoothly during SNOW state so the rotating SnowIsland stays compact in TREE
     snowCol = min(snowCol, vec3(0.32));
-    float alpha = (1.0 - smoothstep(0.44, 0.93, radialNorm)) * uSnowBlend;
+    float alpha = (1.0 - smoothstep(0.50, 0.96, radialNorm)) * uSnowBlend;
 
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(snowCol, alpha);
@@ -311,16 +299,20 @@ export class SnowSystem {
     const positions = [];
     const indices = [];
 
-    positions.push(0, getSnowMoundHeight(0, 0), 0);
+    // Wide gentle snow plain that sits flush at y ~ groundY + 0.04 so the rotating SnowIsland merges seamlessly into it
+    positions.push(0, SNOW_CONFIG.groundY + 0.06, 0);
 
     for (let rIdx = 1; rIdx <= rings; rIdx++) {
       const t = rIdx / rings;
-      const r = maxR * Math.pow(t, 1.18);
+      const r = maxR * Math.pow(t, 1.15);
       for (let s = 0; s < radialSegments; s++) {
         const ang = (s / radialSegments) * Math.PI * 2.0;
         const x = Math.cos(ang) * r;
         const z = Math.sin(ang) * r;
-        const y = getSnowMoundHeight(x, z);
+        const gentleWave =
+          0.16 * Math.sin(x * 0.28 + 0.4) * Math.cos(z * 0.25 - 0.3) +
+          0.08 * Math.cos((x - z) * 0.42);
+        const y = SNOW_CONFIG.groundY + 0.04 + gentleWave * Math.min(1.0, r / 6.0);
         positions.push(x, y, z);
       }
     }
@@ -392,7 +384,10 @@ export class SnowSystem {
 
       const x = Math.cos(angle) * r;
       const z = Math.sin(angle) * r;
-      const y = getSnowMoundHeight(x, z) + 0.015 + Math.random() * 0.025;
+      const gentleWave =
+        0.16 * Math.sin(x * 0.28 + 0.4) * Math.cos(z * 0.25 - 0.3) +
+        0.08 * Math.cos((x - z) * 0.42);
+      const y = SNOW_CONFIG.groundY + 0.06 + gentleWave * Math.min(1.0, r / 6.0) + Math.random() * 0.025;
 
       positions[i3] = x;
       positions[i3 + 1] = y;

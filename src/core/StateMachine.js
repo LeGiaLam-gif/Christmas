@@ -34,8 +34,9 @@ export class StateMachine {
     this.treeOffsetX = 0;   // 0 -> ~25% viewport width in SNOW
     this.treeScale = 1.0;   // 1.0 -> 0.84 in SNOW
 
-    // Dynamic right shift in world units (updated from camera frustum)
-    this.snowShiftWorldX = 4.8;
+    // Dynamic right shift (~72% viewport width on landscape) & responsive scale in SNOW
+    this.snowShiftWorldX = 3.8;
+    this.snowTreeScale = SNOW_TIMELINE.treeScaleInSnow;
 
     // Active easeInOutCubic transition tween state
     this._from = this._snapshotValues();
@@ -79,7 +80,7 @@ export class StateMachine {
       snowBlend: isSnow ? 1.0 : 0.0,
       photoBlend: isPhoto ? 1.0 : 0.0,
       treeOffsetX: isSnow ? this.snowShiftWorldX : 0.0,
-      treeScale: isSnow ? SNOW_TIMELINE.treeScaleInSnow : 1.0,
+      treeScale: isSnow ? this.snowTreeScale : 1.0,
     };
   }
 
@@ -94,20 +95,26 @@ export class StateMachine {
   }
 
   /**
-   * Computes world-space X shift equal to ~25% of visible viewport width at z=0.
+   * Computes world-space X shift placing islandGroup center at ~72% viewport width on landscape
+   * (+22% right of center) and safely lower-right on portrait so text & girl never overlap the tree.
    */
   updateViewportMetrics(camera) {
     const dist = Math.abs(camera.position.z);
     const vFovRad = (camera.fov * Math.PI) / 180;
     const visibleHeight = 2 * dist * Math.tan(vFovRad * 0.5);
     const visibleWidth = visibleHeight * camera.aspect;
-    // Clamp gracefully on ultra-narrow or ultra-wide viewports
+    const isPortrait = camera.aspect < 0.9;
+
+    const shiftRatio = isPortrait ? 0.17 : SNOW_TIMELINE.treeViewportShiftRatio;
     this.snowShiftWorldX = Math.max(
-      2.6,
-      Math.min(6.2, visibleWidth * SNOW_TIMELINE.treeViewportShiftRatio)
+      1.35,
+      Math.min(5.2, visibleWidth * shiftRatio)
     );
+    this.snowTreeScale = isPortrait ? 0.66 : SNOW_TIMELINE.treeScaleInSnow;
+
     if (this.state === APP_STATES.SNOW) {
       this._to.treeOffsetX = this.snowShiftWorldX;
+      this._to.treeScale = this.snowTreeScale;
     }
   }
 
