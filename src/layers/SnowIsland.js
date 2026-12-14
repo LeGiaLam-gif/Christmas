@@ -2,12 +2,20 @@ import * as THREE from 'three';
 import { COLORS, SNOW_CONFIG, snow, tree } from '../config.js';
 
 const ISLAND_VERTEX_SHADER = /* glsl */ `
+  attribute float aTopMask;
+  attribute float aRadialNorm;
+
   varying vec3 vLocalPos;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
+  varying float vTopMask;
+  varying float vRadialNorm;
 
   void main() {
     vLocalPos = position;
+    vTopMask = aTopMask;
+    vRadialNorm = aRadialNorm;
+
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
     vWorldPos = worldPos.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -16,260 +24,308 @@ const ISLAND_VERTEX_SHADER = /* glsl */ `
 `;
 
 const ISLAND_FRAGMENT_SHADER = /* glsl */ `
-  uniform vec3 uLitColor;
-  uniform vec3 uShadowColor;
-  uniform vec3 uEdgeDarkColor;
-  uniform vec3 uSnowEdgeTint;
-  uniform vec3 uWarmGlow;
-  uniform float uIslandRadius;
+  uniform vec3 uWarmCenterColor;
+  uniform vec3 uCoolEdgeColor;
+  uniform vec3 uUndersideColor;
+  uniform vec3 uSnowLitColor;
   uniform float uSnowBlend;
   uniform float uExplode;
-  uniform float uGroundBaseY;
+  uniform float uLightBreath;
 
   varying vec3 vLocalPos;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
+  varying float vTopMask;
+  varying float vRadialNorm;
 
   void main() {
+    vec3 N = normalize(vWorldNormal);
     vec2 p = vLocalPos.xz;
     float dist = length(p);
-    float ang = atan(p.y, p.x);
 
-    // Organic asymmetric rounded island contour (clearly readable as it rotates 360 deg)
-    float asymEdge =
-      0.26 * sin(ang * 2.0 + 0.5) +
-      0.18 * cos(ang * 3.0 - 0.8) +
-      0.10 * sin(ang * 5.0 + 1.2);
-    float effectiveR = uIslandRadius + asymEdge;
-    float radialNorm = clamp(dist / effectiveR, 0.0, 1.0);
+    // Subtle cool moonlit relief across the top snow dome & asymmetric drifts
+    vec3 moonDir = normalize(vec3(-0.68, 0.54, 0.49));
+    float ndl = clamp(dot(N, moonDir), 0.0, 1.0);
+    float domeShade = smoothstep(0.18, 0.86, ndl);
 
-    // World-space moonlight shading so asymmetric snow hills catch shifting light & shadow as island turns
-    vec3 N = normalize(vWorldNormal);
-    vec3 moonDir = normalize(vec3(-0.78, 0.42, 0.46));
-    float ndl = dot(N, moonDir);
-    float heightRel = clamp((vLocalPos.y - uGroundBaseY) * 1.15, -0.35, 0.85);
+    // Top snow cap: cool edge (#1A2B45) transitioning smoothly up into soft moonlit snow
+    vec3 coolBase = uCoolEdgeColor * 0.92;
+    vec3 litCrest = mix(uCoolEdgeColor, uSnowLitColor * 0.42, 0.72);
+    vec3 topSnow = mix(coolBase, litCrest, domeShade * (1.0 - vRadialNorm * 0.45));
 
-    float slopeLit = smoothstep(0.24, 0.64, ndl);
-    float crestLift = smoothstep(-0.08, 0.68, heightRel) * 0.26;
-    float litFactor = pow(clamp(slopeLit * 0.78 + crestLift, 0.0, 1.0), 1.55);
+    // Warm golden candlelight pool (#FFBE76) at trunk center fading gracefully to cool rim (#1A2B45)
+    // Modulated by the synchronized breathing factor (uLightBreath) strictly in TREE
+    float treeActive = (1.0 - uExplode * 0.85) * (1.0 - uSnowBlend * 0.55);
+    float innerWarm = exp(-(dist * dist) / 2.35);
+    float midWarm = exp(-(dist * dist) / 7.2);
+    float warmFactor = clamp((innerWarm * 0.92 + midWarm * 0.36) * uLightBreath * treeActive, 0.0, 1.0);
 
-    vec3 litNocturnal = uLitColor * mix(0.24, 0.29, uSnowBlend);
-    vec3 shadowTone = uShadowColor * mix(0.46, 0.54, uSnowBlend);
-    vec3 snowCol = mix(shadowTone, litNocturnal, litFactor);
+    vec3 warmTone = uWarmCenterColor * (0.44 * uLightBreath);
+    topSnow = mix(topSnow, warmTone, warmFactor * 0.82);
+    topSnow += uWarmCenterColor * innerWarm * 0.095 * uLightBreath * treeActive;
 
-    // Soft tree canopy contact shadow beneath outer foliage ring (keeps lower teal needles crisp)
-    float canopyShade = smoothstep(3.85, 1.35, dist) * smoothstep(0.55, 1.55, dist) * (1.0 - uExplode * 0.8);
-    snowCol = mix(snowCol, shadowTone * 0.40, canopyShade * 0.64);
+    // Gentle darkening near the outer cool snow rim (#1A2B45) so edges read cold and crisp (zero white blowout)
+    float outerCoolMix = smoothstep(0.55, 0.98, vRadialNorm);
+    topSnow = mix(topSnow, uCoolEdgeColor * 0.82, outerCoolMix * 0.68);
 
-    // Deepen rear side behind tree relative to viewer so lower foliage never washes out over bright snow
-    float behindTree = smoothstep(0.6, -3.2, vWorldPos.z) * (1.0 - smoothstep(2.4, 4.8, abs(vLocalPos.x)));
-    snowCol = mix(snowCol, uEdgeDarkColor, behindTree * 0.52 * (1.0 - uExplode * 0.7) * (1.0 - uSnowBlend * 0.65));
+    // Deep sculpted underside (#1E3554) with subtle upward/downward curvature shading so the thick rounded rim has real volume
+    float underShade = 0.55 + 0.45 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+    float rimWrap = smoothstep(-0.35, 0.45, N.y);
+    vec3 undersideCol = uUndersideColor * (0.58 + 0.42 * underShade);
+    undersideCol = mix(undersideCol * 0.72, undersideCol * 1.05, rimWrap);
 
-    // Cozy warm golden glow right around the trunk center, fading smoothly outward
-    float tightCore = exp(-(dist * dist) / 1.75);
-    float softSpill = exp(-(dist * dist) / 6.2);
-    float warmMask = (tightCore * 0.85 + softSpill * 0.28) * (1.0 - uExplode * 0.55);
-    snowCol = mix(snowCol, uWarmGlow * 0.32, clamp(warmMask * 0.76, 0.0, 0.76));
-    snowCol += uWarmGlow * tightCore * (1.0 - uExplode * 0.55) * 0.075;
+    // Blend seamlessly from thick dark underside (#1E3554) around the rounded snow lip onto the top snow cap
+    vec3 finalCol = mix(undersideCol, topSnow, smoothstep(0.08, 0.88, vTopMask));
+    // Never let snow blow out to harsh white or exceed the topper star
+    finalCol = min(finalCol, vec3(0.46));
 
-    // Rounded bevel darkening in TREE; seamlessly feather outer island into the wide snow plain in SNOW
-    vec3 darkPerimeter = mix(uEdgeDarkColor, uSnowEdgeTint, uSnowBlend);
-    float rimFade = smoothstep(0.62, 0.98, radialNorm);
-    snowCol = mix(snowCol, darkPerimeter, rimFade * (1.0 - uSnowBlend * 0.85));
+    // Solid opaque floating island in TREE/EXPLODE; smoothly feathers outer lip & hides underside in SNOW
+    float snowPlaneAlpha = smoothstep(0.35, 0.85, vTopMask) * (1.0 - smoothstep(0.28, 0.85, vRadialNorm));
+    float alpha = mix(1.0, snowPlaneAlpha * 0.90, uSnowBlend);
 
-    snowCol = min(snowCol, vec3(0.32));
-    float treeAlpha = 1.0 - smoothstep(0.68, 0.995, radialNorm);
-    // In SNOW, feather the island smoothly from inner base glow outward so zero sharp seam appears on the wide plain
-    float snowAlpha = 1.0 - smoothstep(0.18, 0.72, radialNorm);
-    float alpha = mix(treeAlpha, snowAlpha * 0.85, uSnowBlend);
-
-    if (alpha < 0.004) discard;
-    gl_FragColor = vec4(snowCol, alpha);
+    if (alpha < 0.006) discard;
+    gl_FragColor = vec4(finalCol, alpha);
   }
 `;
 
-const ISLAND_GRANULE_VERTEX = /* glsl */ `
+const MICRO_SNOW_VERTEX = /* glsl */ `
   attribute float aSize;
-  attribute float aRadial;
-  attribute float aAlpha;
+  attribute float aPhase;
+  attribute float aSpeed;
+  attribute float aWarmth;
 
+  uniform float uTime;
   uniform float uPixelRatio;
+  uniform float uReducedMotion;
 
-  varying float vRadial;
-  varying float vAlpha;
+  varying float vTwinkle;
+  varying float vWarmth;
 
   void main() {
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mvPosition;
-    vRadial = aRadial;
-    vAlpha = aAlpha;
+
+    // 2,000 ultra-fine snow grains twinkling randomly & out of phase
+    float speed = mix(aSpeed, aSpeed * 0.25, uReducedMotion);
+    float wave = 0.5 + 0.5 * sin(uTime * speed + aPhase);
+    float glint = pow(wave, 5.5);
+    vTwinkle = 0.22 + 0.78 * glint;
+    vWarmth = aWarmth;
 
     float distScale = 13.0 / max(-mvPosition.z, 2.0);
-    gl_PointSize = clamp(aSize * distScale, 1.0, 2.2) * uPixelRatio;
+    float px = clamp(aSize * distScale * (0.85 + 0.45 * glint), 1.0, 2.8);
+    gl_PointSize = px * uPixelRatio;
   }
 `;
 
-const ISLAND_GRANULE_FRAGMENT = /* glsl */ `
-  uniform vec3 uLitColor;
-  uniform vec3 uShadowColor;
-
-  varying float vRadial;
-  varying float vAlpha;
+const MICRO_SNOW_FRAGMENT = /* glsl */ `
+  varying float vTwinkle;
+  varying float vWarmth;
 
   void main() {
     float dist = length(gl_PointCoord - vec2(0.5));
     if (dist > 0.5) discard;
 
     float soft = smoothstep(0.5, 0.08, dist);
-    float edgeFade = 1.0 - smoothstep(0.62, 0.96, vRadial);
-    vec3 col = mix(uLitColor * 0.44, uShadowColor * 0.65, smoothstep(0.15, 0.85, vRadial));
+    vec3 coolIce = vec3(0.68, 0.80, 0.94);
+    vec3 warmCream = vec3(0.96, 0.83, 0.64);
+    vec3 col = mix(coolIce, warmCream, vWarmth);
 
-    gl_FragColor = vec4(col, soft * edgeFade * vAlpha);
-  }
-`;
-
-const ISLAND_SPARKLE_VERTEX = /* glsl */ `
-  attribute float aSize;
-  attribute float aPhase;
-  attribute float aSpeed;
-  attribute float aTint;
-
-  uniform float uTime;
-  uniform float uPixelRatio;
-
-  varying float vPulse;
-  varying float vTint;
-
-  void main() {
-    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_Position = projectionMatrix * mvPosition;
-
-    float wave = 0.5 + 0.5 * sin(uTime * aSpeed + aPhase);
-    vPulse = pow(wave, 4.2);
-    vTint = aTint;
-
-    float distScale = 13.0 / max(-mvPosition.z, 2.0);
-    gl_PointSize = clamp(aSize * distScale * (0.75 + 0.55 * vPulse), 1.6, 4.0) * uPixelRatio;
-  }
-`;
-
-const ISLAND_SPARKLE_FRAGMENT = /* glsl */ `
-  varying float vPulse;
-  varying float vTint;
-
-  void main() {
-    if (vPulse < 0.025) discard;
-    vec2 uv = gl_PointCoord - vec2(0.5);
-    float dist = length(uv);
-    if (dist > 0.5) discard;
-
-    float core = smoothstep(0.44, 0.0, dist);
-    float crossHint = max(
-      smoothstep(0.12, 0.0, abs(uv.x)) * smoothstep(0.45, 0.0, abs(uv.y)),
-      smoothstep(0.12, 0.0, abs(uv.y)) * smoothstep(0.45, 0.0, abs(uv.x))
-    );
-    float shape = max(core * core, crossHint * 0.45);
-    vec3 glintColor = mix(vec3(0.90, 0.95, 1.0), vec3(0.98, 0.90, 0.74), vTint);
-    gl_FragColor = vec4(glintColor * 0.92, shape * vPulse * 0.92);
+    gl_FragColor = vec4(col * 0.88, soft * vTwinkle * 0.82);
   }
 `;
 
 /**
- * Island radius = ~30% wider than tree foliage base (`tree.baseRadius * 1.30`).
+ * Island nominal radius (~26-30% wider than foliage base `tree.baseRadius`).
  */
-export const ISLAND_RADIUS = tree.baseRadius * 1.30; // ~4.212
+export const ISLAND_RADIUS = tree.baseRadius * 1.26; // ~4.08
 
-/**
- * Asymmetric undulating surface elevation in island-local coordinates (x, z).
- * Anchored at exact y = -3.56 at (0, 0) so the untouched ChristmasTree's flared trunk
- * sits embedded cleanly into the center of the island with zero gap during 360-deg rotation.
- */
-function rawIslandRelief(x, z) {
-  const r2 = x * x + z * z;
-  const r = Math.sqrt(r2);
-
-  // Soft snow pillow piled right around trunk center (0, 0) so trunk embeds cleanly with zero gap
-  const centerPillow = 0.34 * Math.exp(-r2 / 2.2);
-
-  // Deliberately asymmetric mini-drifts & shallow pocket so 360-deg rotation is clearly visible
-  const driftA = 0.30 * Math.exp(-(((x - 1.95) * (x - 1.95)) / 1.9 + ((z - 0.85) * (z - 0.85)) / 1.7));
-  const driftB = 0.26 * Math.exp(-(((x + 1.85) * (x + 1.85)) / 2.1 + ((z + 1.35) * (z + 1.35)) / 1.8));
-  const driftC = 0.22 * Math.exp(-(((x + 0.55) * (x + 0.55)) / 1.8 + ((z - 2.25) * (z - 2.25)) / 1.5));
-  const pocket = -0.15 * Math.exp(-(((x + 1.55) * (x + 1.55)) / 1.4 + ((z - 1.35) * (z - 1.35)) / 1.3));
-  const ripples = (0.045 * Math.sin(x * 1.05 + z * 0.6) + 0.035 * Math.cos(x * 0.7 - z * 1.15)) * Math.exp(-r2 / 14.0);
-
-  // Gentle rounded pillow slope dropping smoothly down around outer island rim
-  const rimT = Math.max(0, Math.min(1, (r - ISLAND_RADIUS * 0.62) / (ISLAND_RADIUS * 0.42)));
-  const rimBevel = -0.26 * rimT * rimT;
-
-  return centerPillow + driftA + driftB + driftC + pocket + ripples + rimBevel;
+function getAsymmetricRimRadius(ang) {
+  return (
+    ISLAND_RADIUS *
+    (1.0 +
+      0.042 * Math.sin(ang * 2.0 + 0.55) +
+      0.028 * Math.cos(ang * 3.0 - 0.85) +
+      0.014 * Math.sin(ang * 5.0 + 1.1))
+  );
 }
 
-const ISLAND_CENTER_BIAS = rawIslandRelief(0, 0) - 0.34;
+/**
+ * Gentle spherical dome top surface height (highest right at the trunk base (0, 0) = -3.56,
+ * tapering smoothly thinner toward the rounded rim, with subtle asymmetric drifts).
+ */
+function rawTopDomeHeight(x, z) {
+  const r = Math.hypot(x, z);
+  const ang = Math.atan2(z, x);
+  const rimR = getAsymmetricRimRadius(ang);
+  const u = Math.min(1.0, r / Math.max(rimR, 0.001));
 
+  // Gentle convex spherical cap: peaks cleanly at center (u=0 -> +0.44), slopes gently to rim (u=1 -> 0.0)
+  const capDome = 0.44 * Math.sqrt(Math.max(0.0, 1.0 - u * u * 0.92));
+
+  // Asymmetric organic snowdrifts fading cleanly to 0 right at the center and rim
+  const midMask = Math.sin(u * Math.PI);
+  const driftA = 0.16 * Math.exp(-(((x - 1.65) * (x - 1.65)) / 1.8 + ((z - 0.75) * (z - 0.75)) / 1.6));
+  const driftB = 0.14 * Math.exp(-(((x + 1.75) * (x + 1.75)) / 2.0 + ((z + 1.15) * (z + 1.15)) / 1.7));
+  const driftC = 0.11 * Math.exp(-(((x + 0.45) * (x + 0.45)) / 1.6 + ((z - 1.95) * (z - 1.95)) / 1.5));
+  const dip = -0.08 * Math.exp(-(((x + 1.35) * (x + 1.35)) / 1.3 + ((z - 1.2) * (z - 1.2)) / 1.2));
+
+  return capDome + (driftA + driftB + driftC + dip) * midMask;
+}
+
+const TOP_CENTER_BIAS = rawTopDomeHeight(0, 0) - 0.34;
+
+/**
+ * Exact world-space local height of the top snow surface at (x, z).
+ * Anchored at exact y = -3.56 at (0, 0) so the untouched ChristmasTree's trunk embeds with zero gap.
+ */
 export function getIslandHeight(x = 0, z = 0) {
   const r2 = x * x + z * z;
-  return SNOW_CONFIG.groundY + rawIslandRelief(x, z) - ISLAND_CENTER_BIAS * Math.exp(-r2 / 4.5);
+  return SNOW_CONFIG.groundY + rawTopDomeHeight(x, z) - TOP_CENTER_BIAS * Math.exp(-r2 / 3.2);
+}
+
+function getIslandRimY(ang) {
+  const rimR = getAsymmetricRimRadius(ang);
+  return getIslandHeight(Math.cos(ang) * rimR, Math.sin(ang) * rimR);
 }
 
 /**
- * Compact asymmetric snow island rotating inside `islandGroup` together with
- * the untouched ChristmasTree, snow-embedded gifts, and ground frost sparkles.
- * Strictly non-blooming; merges smoothly into the wide SNOW landscape.
+ * Floating Music-Box Snow Island (Layer 1 — Solid 3D Snow Dome + Thick Rounded Rim + Dark #1E3554 Underside
+ * + 2,000 Micro-Sparkling Snow Particles + 5 Snow-Embedded Gifts).
  */
 export class SnowIsland {
   constructor() {
     this.group = new THREE.Group();
     this.radius = ISLAND_RADIUS;
 
-    this._buildIslandMesh();
-    this._buildIslandGranules();
-    this._buildIslandSparkles();
+    this._buildSolidSnowDome();
+    this._buildMicroSnowSparkles();
     this._buildIslandGifts();
   }
 
-  _buildIslandMesh() {
-    const radialSegments = 88;
-    const rings = 36;
-    const maxR = this.radius * 1.12;
+  /**
+   * Builds a watertight closed 3D volumetric snow island:
+   * - Top spherical cap (highest at trunk base, subtle asymmetric snowdrifts)
+   * - Thick rounded overhanging snow lip (zero flat cut edges)
+   * - Gently tapering sculpted dark underside (#1E3554)
+   */
+  _buildSolidSnowDome() {
+    const radialSegs = 96;
+    const topRings = 22;
+    const rimArcSteps = 8;
+    const bottomRings = 14;
+    const rimHalfThick = 0.22; // Total thick rounded edge ~0.44 units
 
     const positions = [];
+    const topMasks = [];
+    const radialNorms = [];
     const indices = [];
 
-    positions.push(0, getIslandHeight(0, 0), 0);
+    const ringVertexStarts = [];
 
-    for (let rIdx = 1; rIdx <= rings; rIdx++) {
-      const t = rIdx / rings;
-      const r = maxR * Math.pow(t, 1.12);
-      for (let s = 0; s < radialSegments; s++) {
-        const ang = (s / radialSegments) * Math.PI * 2.0;
+    // 1. Center top pole vertex (index 0)
+    positions.push(0, getIslandHeight(0, 0), 0);
+    topMasks.push(1.0);
+    radialNorms.push(0.0);
+
+    // 2. Top snow cap rings (u from 0 -> 1)
+    for (let rIdx = 1; rIdx <= topRings; rIdx++) {
+      const u = rIdx / topRings;
+      ringVertexStarts.push(positions.length / 3);
+      for (let s = 0; s < radialSegs; s++) {
+        const ang = (s / radialSegs) * Math.PI * 2.0;
+        const rimR = getAsymmetricRimRadius(ang);
+        const r = rimR * u;
         const x = Math.cos(ang) * r;
         const z = Math.sin(ang) * r;
         positions.push(x, getIslandHeight(x, z), z);
+        topMasks.push(1.0);
+        radialNorms.push(u);
       }
     }
 
-    for (let s = 0; s < radialSegments; s++) {
-      const next = (s + 1) % radialSegments;
-      indices.push(0, 1 + next, 1 + s);
+    // 3. Thick rounded snow lip rolling continuously from top rim to underside (theta in (0..PI))
+    for (let k = 1; k <= rimArcSteps; k++) {
+      const frac = k / rimArcSteps; // 0 = top edge, 0.5 = outermost bulge, 1.0 = bottom lip start
+      const theta = frac * Math.PI;
+      const outBulge = Math.sin(theta) * rimHalfThick * 0.92;
+      const yDrop = (1.0 - Math.cos(theta)) * rimHalfThick; // drops smoothly from 0 to 2*rimHalfThick
+      const mask = Math.max(0.0, 1.0 - frac * 1.15);
+
+      ringVertexStarts.push(positions.length / 3);
+      for (let s = 0; s < radialSegs; s++) {
+        const ang = (s / radialSegs) * Math.PI * 2.0;
+        const rimR = getAsymmetricRimRadius(ang);
+        const rimY = getIslandRimY(ang);
+        const r = rimR + outBulge;
+        positions.push(Math.cos(ang) * r, rimY - yDrop, Math.sin(ang) * r);
+        topMasks.push(mask);
+        radialNorms.push(1.0);
+      }
     }
 
-    for (let rIdx = 1; rIdx < rings; rIdx++) {
-      const ringStart = 1 + (rIdx - 1) * radialSegments;
-      const nextRingStart = 1 + rIdx * radialSegments;
-      for (let s = 0; s < radialSegments; s++) {
-        const next = (s + 1) % radialSegments;
-        const a = ringStart + s;
-        const b = ringStart + next;
-        const c = nextRingStart + s;
-        const d = nextRingStart + next;
+    // 4. Sculpted dark underside (#1E3554) curving smoothly down & inward toward floating base center
+    const bottomCenterY = SNOW_CONFIG.groundY - 0.86;
+    for (let bIdx = 1; bIdx < bottomRings; bIdx++) {
+      const t = bIdx / bottomRings; // 0 = outer underside lip, 1 = center bottom
+      const rFrac = 1.0 - t;
+      ringVertexStarts.push(positions.length / 3);
+      for (let s = 0; s < radialSegs; s++) {
+        const ang = (s / radialSegs) * Math.PI * 2.0;
+        const rimR = getAsymmetricRimRadius(ang);
+        const rimBottomY = getIslandRimY(ang) - rimHalfThick * 2.0;
+        const r = rimR * rFrac;
+        // Smooth rounded floating bowl curvature + subtle organic under-hull carving
+        const bowlCurve = Math.sin(t * Math.PI * 0.5);
+        const underNoise =
+          (0.045 * Math.sin(ang * 3.0 + t * 2.5) + 0.03 * Math.cos(ang * 5.0 - t * 3.0)) *
+          Math.sin(t * Math.PI);
+        const y = rimBottomY + (bottomCenterY - rimBottomY) * bowlCurve + underNoise;
+        positions.push(Math.cos(ang) * r, y, Math.sin(ang) * r);
+        topMasks.push(0.0);
+        radialNorms.push(rFrac);
+      }
+    }
+
+    // 5. Center bottom pole vertex
+    const bottomPoleIdx = positions.length / 3;
+    positions.push(0, bottomCenterY, 0);
+    topMasks.push(0.0);
+    radialNorms.push(0.0);
+
+    // Stitch top center fan
+    const firstRing = ringVertexStarts[0];
+    for (let s = 0; s < radialSegs; s++) {
+      const next = (s + 1) % radialSegs;
+      indices.push(0, firstRing + next, firstRing + s);
+    }
+
+    // Stitch all concentric rings continuously across top -> rounded lip -> underside
+    for (let i = 0; i < ringVertexStarts.length - 1; i++) {
+      const curr = ringVertexStarts[i];
+      const nxt = ringVertexStarts[i + 1];
+      for (let s = 0; s < radialSegs; s++) {
+        const ns = (s + 1) % radialSegs;
+        const a = curr + s;
+        const b = curr + ns;
+        const c = nxt + s;
+        const d = nxt + ns;
         indices.push(a, b, d);
         indices.push(a, d, c);
       }
     }
 
+    // Stitch bottom pole fan (outward-facing downward normals)
+    const lastRing = ringVertexStarts[ringVertexStarts.length - 1];
+    for (let s = 0; s < radialSegs; s++) {
+      const next = (s + 1) % radialSegs;
+      indices.push(bottomPoleIdx, lastRing + s, lastRing + next);
+    }
+
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('aTopMask', new THREE.Float32BufferAttribute(topMasks, 1));
+    geometry.setAttribute('aRadialNorm', new THREE.Float32BufferAttribute(radialNorms, 1));
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
 
@@ -277,15 +333,13 @@ export class SnowIsland {
       vertexShader: ISLAND_VERTEX_SHADER,
       fragmentShader: ISLAND_FRAGMENT_SHADER,
       uniforms: {
-        uLitColor: { value: new THREE.Color(COLORS.snowLit) },
-        uShadowColor: { value: new THREE.Color(COLORS.snowShadow) },
-        uEdgeDarkColor: { value: new THREE.Color(0x091124) },
-        uSnowEdgeTint: { value: new THREE.Color(0x162442) },
-        uWarmGlow: { value: new THREE.Color(COLORS.snowWarmGlow) },
-        uIslandRadius: { value: this.radius },
+        uWarmCenterColor: { value: new THREE.Color(0xffbe76) },
+        uCoolEdgeColor: { value: new THREE.Color(0x1a2b45) },
+        uUndersideColor: { value: new THREE.Color(0x1e3554) },
+        uSnowLitColor: { value: new THREE.Color(COLORS.snowLit) },
         uSnowBlend: { value: 0 },
         uExplode: { value: 0 },
-        uGroundBaseY: { value: SNOW_CONFIG.groundY },
+        uLightBreath: { value: 1.0 },
       },
       transparent: true,
       depthWrite: true,
@@ -298,86 +352,34 @@ export class SnowIsland {
     this.group.add(this.islandMesh);
   }
 
-  _buildIslandGranules() {
-    const count = 4200;
-    const positions = new Float32Array(count * 3);
-    const sizes = new Float32Array(count);
-    const radials = new Float32Array(count);
-    const alphas = new Float32Array(count);
-
-    for (let i = 0; i < count; i++) {
-      const i3 = i * 3;
-      const normR = Math.pow(Math.random(), 0.72);
-      const ang = Math.random() * Math.PI * 2.0;
-      const asym =
-        0.24 * Math.sin(ang * 2.0 + 0.5) +
-        0.16 * Math.cos(ang * 3.0 - 0.8);
-      const r = 0.25 + normR * (this.radius * 0.94 + asym);
-
-      const x = Math.cos(ang) * r;
-      const z = Math.sin(ang) * r;
-      const y = getIslandHeight(x, z) + 0.015 + Math.random() * 0.024;
-
-      positions[i3] = x;
-      positions[i3 + 1] = y;
-      positions[i3 + 2] = z;
-
-      sizes[i] = 1.0 + (1.0 - normR) * 0.7 + Math.random() * 0.4;
-      radials[i] = normR;
-      alphas[i] = (0.28 + (1.0 - normR) * 0.28) * (0.75 + Math.random() * 0.25);
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    geo.setAttribute('aRadial', new THREE.BufferAttribute(radials, 1));
-    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
-
-    this.granuleMaterial = new THREE.ShaderMaterial({
-      vertexShader: ISLAND_GRANULE_VERTEX,
-      fragmentShader: ISLAND_GRANULE_FRAGMENT,
-      uniforms: {
-        uLitColor: { value: new THREE.Color(COLORS.snowLit) },
-        uShadowColor: { value: new THREE.Color(COLORS.snowShadow) },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-
-    this.granules = new THREE.Points(geo, this.granuleMaterial);
-    this.granules.frustumCulled = false;
-    this.granules.renderOrder = 1;
-    this.granules.userData.hideInBloom = true;
-    this.group.add(this.granules);
-  }
-
-  _buildIslandSparkles() {
-    const count = snow.sparkleCount;
+  /**
+   * ~2,000 ultra-fine snow grains scattered on the spherical cap, twinkling randomly out of phase.
+   */
+  _buildMicroSnowSparkles() {
+    const count = 2000;
     const positions = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const phases = new Float32Array(count);
     const speeds = new Float32Array(count);
-    const tints = new Float32Array(count);
+    const warmths = new Float32Array(count);
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
-      const normR = Math.pow(Math.random(), 0.65);
+      const u = Math.pow(Math.random(), 0.62);
       const ang = Math.random() * Math.PI * 2.0;
-      const r = 0.45 + normR * (this.radius * 0.88);
+      const r = 0.25 + u * (getAsymmetricRimRadius(ang) * 0.96 - 0.25);
       const x = Math.cos(ang) * r;
       const z = Math.sin(ang) * r;
-      const y = getIslandHeight(x, z) + 0.032;
+      const y = getIslandHeight(x, z) + 0.018 + Math.random() * 0.014;
 
       positions[i3] = x;
       positions[i3 + 1] = y;
       positions[i3 + 2] = z;
 
-      sizes[i] = 1.65 + Math.random() * 1.45;
+      sizes[i] = 1.05 + Math.random() * 1.15;
       phases[i] = Math.random() * Math.PI * 2.0;
-      speeds[i] = 0.35 + Math.random() * 0.52;
-      tints[i] = Math.exp(-(r * r) / 7.5) * 0.78;
+      speeds[i] = 0.45 + Math.random() * 0.95;
+      warmths[i] = Math.exp(-(r * r) / 5.2);
     }
 
     const geo = new THREE.BufferGeometry();
@@ -385,25 +387,26 @@ export class SnowIsland {
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
     geo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
-    geo.setAttribute('aTint', new THREE.BufferAttribute(tints, 1));
+    geo.setAttribute('aWarmth', new THREE.BufferAttribute(warmths, 1));
 
-    this.sparkleMaterial = new THREE.ShaderMaterial({
-      vertexShader: ISLAND_SPARKLE_VERTEX,
-      fragmentShader: ISLAND_SPARKLE_FRAGMENT,
+    this.microSnowMaterial = new THREE.ShaderMaterial({
+      vertexShader: MICRO_SNOW_VERTEX,
+      fragmentShader: MICRO_SNOW_FRAGMENT,
       uniforms: {
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uReducedMotion: { value: 0 },
       },
       transparent: true,
       depthWrite: false,
       blending: THREE.NormalBlending,
     });
 
-    this.sparkles = new THREE.Points(geo, this.sparkleMaterial);
-    this.sparkles.frustumCulled = false;
-    this.sparkles.renderOrder = 2;
-    this.sparkles.userData.hideInBloom = true;
-    this.group.add(this.sparkles);
+    this.microSnowPoints = new THREE.Points(geo, this.microSnowMaterial);
+    this.microSnowPoints.frustumCulled = false;
+    this.microSnowPoints.renderOrder = 2;
+    this.microSnowPoints.userData.hideInBloom = true;
+    this.group.add(this.microSnowPoints);
   }
 
   _buildIslandGifts() {
@@ -421,19 +424,25 @@ export class SnowIsland {
       roughness: 0.52,
     });
 
-    // 5 small handcrafted gifts (gold, warm brown, cream) distributed around the island,
-    // kept at r = 1.15..1.65 so NONE cover the central trunk and NONE touch the bottom click prompt while rotating 360 deg
+    // 5 small handcrafted gifts (gold, warm brown, cream) seated cleanly on the new spherical dome height,
+    // kept at r = 1.15..1.65 so NONE cover the trunk and NONE float or sink out of sight
     const giftSpecs = [
-      { x: -1.16, z: 0.96, w: 0.36, h: 0.29, d: 0.34, color: 0x6b4126, ribbon: goldRibbonMat, rotY: 0.44, tiltX: 0.04, tiltZ: -0.05 },
-      { x: -0.72, z: 1.24, w: 0.28, h: 0.33, d: 0.28, color: 0xeee4cf, ribbon: goldRibbonMat, rotY: -0.38, tiltX: -0.03, tiltZ: 0.04 },
-      { x: 1.14, z: 1.04, w: 0.35, h: 0.26, d: 0.33, color: 0xd2a442, ribbon: creamRibbonMat, rotY: 0.62, tiltX: 0.04, tiltZ: 0.04 },
-      { x: 1.52, z: -0.68, w: 0.33, h: 0.31, d: 0.31, color: 0xe9dec8, ribbon: goldRibbonMat, rotY: -0.72, tiltX: -0.04, tiltZ: -0.04 },
-      { x: -1.38, z: -0.92, w: 0.38, h: 0.26, d: 0.34, color: 0x5c3720, ribbon: goldRibbonMat, rotY: 0.95, tiltX: 0.03, tiltZ: 0.05 },
+      { x: -1.16, z: 0.96, w: 0.36, h: 0.29, d: 0.34, color: 0x6b4126, ribbon: goldRibbonMat, rotY: 0.44 },
+      { x: -0.72, z: 1.24, w: 0.28, h: 0.33, d: 0.28, color: 0xeee4cf, ribbon: goldRibbonMat, rotY: -0.38 },
+      { x: 1.14, z: 1.04, w: 0.35, h: 0.26, d: 0.33, color: 0xd2a442, ribbon: creamRibbonMat, rotY: 0.62 },
+      { x: 1.52, z: -0.68, w: 0.33, h: 0.31, d: 0.31, color: 0xe9dec8, ribbon: goldRibbonMat, rotY: -0.72 },
+      { x: -1.38, z: -0.92, w: 0.38, h: 0.26, d: 0.34, color: 0x5c3720, ribbon: goldRibbonMat, rotY: 0.95 },
     ];
 
     const bowLoopGeo = new THREE.TorusGeometry(0.052, 0.014, 8, 18);
     const knotGeo = new THREE.SphereGeometry(0.025, 10, 8);
     const tailGeo = new THREE.BoxGeometry(0.022, 0.008, 0.088);
+
+    const eps = 0.08;
+    const up = new THREE.Vector3(0, 1, 0);
+    const slopeNormal = new THREE.Vector3();
+    const tiltQuat = new THREE.Quaternion();
+    const yawQuat = new THREE.Quaternion();
 
     for (const g of giftSpecs) {
       const boxGroup = new THREE.Group();
@@ -494,9 +503,18 @@ export class SnowIsland {
       bowGroup.add(loopL, loopR, knot, tailL, tailR);
       boxGroup.add(bowGroup);
 
+      // Compute exact surface height & local dome slope normal so gift rests naturally embedded (~14% sink)
       const snowY = getIslandHeight(g.x, g.z);
-      boxGroup.position.set(g.x, snowY - g.h * 0.22, g.z);
-      boxGroup.rotation.set(g.tiltX, g.rotY, g.tiltZ);
+      const hL = getIslandHeight(g.x - eps, g.z);
+      const hR = getIslandHeight(g.x + eps, g.z);
+      const hD = getIslandHeight(g.x, g.z - eps);
+      const hU = getIslandHeight(g.x, g.z + eps);
+      slopeNormal.set(hL - hR, 2.0 * eps, hD - hU).normalize();
+      tiltQuat.setFromUnitVectors(up, slopeNormal);
+      yawQuat.setFromAxisAngle(up, g.rotY);
+
+      boxGroup.position.set(g.x, snowY - g.h * 0.14, g.z);
+      boxGroup.quaternion.copy(tiltQuat).multiply(yawQuat);
       this.giftsGroup.add(boxGroup);
     }
 
@@ -505,16 +523,18 @@ export class SnowIsland {
 
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
-    this.granuleMaterial.uniforms.uPixelRatio.value = pr;
-    this.sparkleMaterial.uniforms.uPixelRatio.value = pr;
+    this.microSnowMaterial.uniforms.uPixelRatio.value = pr;
   }
 
-  update(elapsedTime, snowBlend = 0, explodeProgress = 0) {
+  update(elapsedTime, snowBlend = 0, explodeProgress = 0, lightBreath = 1.0, reducedMotion = false) {
     this.islandMaterial.uniforms.uSnowBlend.value = snowBlend;
     this.islandMaterial.uniforms.uExplode.value = explodeProgress;
-    // Turn off depthWrite on the feathered island overlay during SNOW so it blends seamlessly over the wide snow plain
+    this.islandMaterial.uniforms.uLightBreath.value = lightBreath;
     this.islandMaterial.depthWrite = snowBlend < 0.35;
-    this.sparkleMaterial.uniforms.uTime.value = elapsedTime;
+
+    this.microSnowMaterial.uniforms.uTime.value = elapsedTime;
+    this.microSnowMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+
     this.giftsGroup.visible = Boolean(snow.gifts);
   }
 }
