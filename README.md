@@ -131,20 +131,39 @@ npm run preview  # Xem trước bản build
 - Trình duyệt chỉ cho phép truy cập `getUserMedia` trên `http://localhost` hoặc giao thức **`HTTPS`**.
 - Nhấn nút **Enable Camera** ở góc dưới bên trái để kích hoạt MediaPipe Hand Tracking; nếu từ chối quyền camera hoặc không có webcam, toàn bộ trải nghiệm vẫn hoạt động 100% bằng Chuột và Bàn phím.
 
-### Hướng dẫn tùy biến cá nhân
-Mở file `src/config/constants.js` để chỉnh sửa nhanh mà không cần đụng vào logic 3D:
-1. **Đổi tên người nhận, câu thoại & chữ ký:**
-   ```js
-   export const PERSONALIZATION = {
-     title: 'MERRY CHRISTMAS',
-     recipientName: 'TÊN NGƯỜI NHẬN',
-     year: '2025',
-     storyQuote: 'Next time, come watch the snow with me.',
-     senderSignature: '— Tên của bạn',
-   };
-   ```
-2. **Thay ảnh Polaroid thật:** Đặt ảnh vào thư mục (ví dụ `photos/01.jpg` ... `photos/12.jpg`) và cập nhật `url` + `caption` trong `POLAROID_ITEMS`. Nếu để `url: null` hoặc ảnh lỗi, hệ thống sẽ tự vẽ tranh mùa đông dự phòng.
-3. **Nạp model `.glb` cho 2 nhân vật đám mây điểm:** Đặt file `.glb` vào dự án (ví dụ `models/couple.glb`) và gán `POINT_CLOUD_CONFIG.glbUrl = './models/couple.glb'`.
+### Hướng dẫn tùy biến & Bảng tham số (`src/config.js`)
+Toàn bộ thông số tùy chỉnh đều tập trung tại **[src/config.js](./src/config.js)** (không cần sửa code 3D ở các file khác; quả châu, khối vàng và dải xoắn sẽ tự tính lại theo tán mới):
+
+#### 1. Chỉnh độ dài/ngắn tán cây & mật độ lá (`export const tree`)
+- **Muốn tán NGẮN LẠI (lộ thêm thân phía trên tuyết):** **TĂNG** `tree.foliageBottomY` về phía `0` (ví dụ từ `-2.68` → `-2.35` hoặc `-2.05`).
+- **Muốn tán DÀI RA (phủ sâu gần sát tuyết):** **GIẢM** `tree.foliageBottomY` về phía `-3.56` (ví dụ `-2.68` → `-3.02` chỉ lộ ~8% thân).
+  *(Ghi chú: mặt đỉnh gò tuyết dưới gốc cây cố định ở `y = -3.56`, còn đỉnh tán ở `topY = 3.08`.)*
+
+| Tham số trong `src/config.js` | Giá trị hiện tại | Tác dụng & Gợi ý điều chỉnh |
+| :--- | :---: | :--- |
+| `tree.topY` | `3.08` | Cao độ Y của đỉnh tán lá (ngay dưới sao đỉnh). Tăng để cây cao lên, giảm để thấp xuống. |
+| `tree.foliageBottomY` | `-2.68` | Cao độ Y của đáy tán lá. **Tăng = tán ngắn hơn**, **Giảm = tán dài hơn**. |
+| `tree.baseRadius` | `3.24` | Bán kính đáy tán lá. Tăng nếu muốn tán xòe rộng hơn khi kéo dài tán, giảm để tán thon hơn. |
+| `tree.leafCount` | `24000` | Tổng số hạt lá 8 tầng. Tăng để dày hơn, giảm về `15000–18000` nếu máy yếu cần tăng FPS. |
+| `tree.bottomDensity` | `3.0` | Hệ số dồn hạt vào 1/3 đáy tán (`1.0` = không dồn; `2.0–3.5` = phần đáy dày đầy đặn). |
+| `tree.trunkOpacity` | `0.44` | Độ rõ của thân cây xuyên qua tán (`0.3–0.55` thấy mờ tự nhiên, không chói hơn tán lá). |
+
+#### 2. Bật/tắt chi tiết nền tuyết (`export const snow`)
+| Tham số trong `src/config.js` | Giá trị hiện tại | Tác dụng |
+| :--- | :---: | :--- |
+| `snow.footprints` | `true` | `true` / `false` để bật/tắt hàng dấu chân mờ từ góc trái đi tới gốc cây. |
+| `snow.gifts` | `true` | `true` / `false` để bật/tắt 3 hộp quà đỏ rượu & kem thắt nơ vàng lún nhẹ trong tuyết. |
+| `snow.sparkleCount` | `150` | Số điểm lấp lánh sáng tắt chậm lệch pha trên mặt tuyết. |
+
+#### 3. Các nhóm tham số khác trong `src/config.js`
+- **`TREE_CONFIG`**: Số lượng trang trí & thân (`trunkCount: 7400`, `foliageTiers: 8`, `redBaubleCount: 95`, `goldBaubleCount: 75`, `goldCubeCount: 35`, `ribbonTurns: 4.5`, `ribbonTopRadius: 0.008`, `ribbonBottomRadius: 0.025`, `scatterRadius: 9.8`).
+- **`SNOW_CONFIG`**: Cao độ nền tuyết (`groundY: -3.90`, `moundRadius: 12.0`, `groundParticleCount: 8000`) và 3 lớp tuyết rơi (`farCount: 500`, `midCount: 250`, `nearCount: 40`).
+- **`COLORS`**: Toàn bộ bảng màu nền trời (`bgNightCenter`, `bgNightEdge`), tán lá (`foliageLight`, `foliageDeep`), thân (`trunkAmber`, `trunkLightGold`, `trunkDeepBronze`), tuyết (`snowLit`, `snowShadow`, `snowWarmGlow`) và hộp quà (`giftBurgundy`, `giftCream`, `giftRibbonGold`).
+- **`BLOOM_CONFIG`**: Bloom chọn lọc chỉ áp dụng cho sao đỉnh & dải xoắn (`strength: 0.6`, `radius: 0.5`, `threshold: 0.0`).
+- **`TRANSITION_CONFIG`**: Thời gian chuyển mượt giữa 4 trạng thái (`1.5` giây, `easeInOutCubic`).
+- **`HAND_CONFIG`**: Ngưỡng cử chỉ tay MediaPipe (`emaAlpha: 0.22`, `debounceFrames: 8`, `pinchEnterRatio: 0.30`, `pinchExitRatio: 0.45`, `lostHandTimeoutSeconds: 5.0`).
+- **`PERSONALIZATION` & `PHOTO_ITEMS`**: Đổi tiêu đề, tên người nhận, lời chúc cảnh `SNOW`, chữ ký và đường dẫn 10 ảnh Polaroid trong `/public/photos/1.jpg` ... `10.jpg`.
+- **`SILHOUETTE_CONFIG`**: Gán `glbUrl: './models/couple.glb'` nếu muốn nạp model 3D `.glb` thay cho bóng người đám mây điểm procedural.
 
 ---
 

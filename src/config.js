@@ -104,19 +104,23 @@ export const TRANSITION_CONFIG = {
 
 /**
  * Thông số hình học và mật độ hạt của cây thông (nguồn dữ liệu duy nhất cho tán, thân, quả châu, dải xoắn).
+ * Mẹo chỉnh nhanh độ dài tán:
+ *   - Muốn tán NGẮN LẠI (lộ thân nhiều hơn): TĂNG `foliageBottomY` (VD: -2.68 -> -2.40 hoặc -2.10)
+ *   - Muốn tán DÀI RA (phủ sát tuyết hơn): GIẢM `foliageBottomY` (VD: -2.68 -> -2.95 hoặc -3.10)
+ *   (Mặt gò tuyết tại gốc nằm ở y = -3.56; quả châu, khối vàng và dải xoắn sẽ tự tính lại theo tán.)
  */
 export const tree = {
-  // Cao độ Y của đỉnh tán lá (giữ nguyên ngay dưới ngôi sao đỉnh)
+  // Cao độ Y của đỉnh tán lá (giữ nguyên ngay dưới ngôi sao đỉnh; tăng = cây cao lên, giảm = cây thấp xuống)
   topY: 3.08,
-  // Cao độ Y của đáy tán lá (kéo xuống sát tuyết, chỉ chừa lộ ~8% chiều dài thân trên mặt tuyết -3.56)
-  foliageBottomY: -3.02,
-  // Bán kính đáy tán lá (tăng +8% từ 3.00 lên 3.24 để cân đối với tán dài hơn)
+  // Cao độ Y của đáy tán lá (tăng = tán ngắn lại & lộ thân nhiều hơn; giảm = tán dài xuống sát tuyết)
+  foliageBottomY: -2.68,
+  // Bán kính đáy tán lá (tăng = tán phình rộng hơn; giảm = tán thon gọn hơn)
   baseRadius: 3.24,
-  // Tổng số hạt tạo nên tán lá 8 tầng
+  // Tổng số hạt tạo nên tán lá 8 tầng (tăng = lá dày hơn nhưng tốn GPU hơn; khuyến nghị 15000–28000)
   leafCount: 24000,
-  // Hệ số tăng mật độ hạt ở 1/3 đáy tán lá (giúp phần dưới đầy đặn, không còn thưa)
+  // Hệ số tăng mật độ hạt ở 1/3 đáy tán lá (1.0 = phân bố đều; tăng lên 2.0–3.5 giúp đáy tán đầy đặn hơn)
   bottomDensity: 3.0,
-  // Độ trong suốt tổng thể của thân cây (nhìn mờ xuyên qua tán, không chói hơn lá)
+  // Độ trong suốt tổng thể của thân cây (0.0 = ẩn thân; 0.35–0.55 = thấy mờ xuyên lá đẹp; >0.7 = thân rất rõ)
   trunkOpacity: 0.44,
 };
 
