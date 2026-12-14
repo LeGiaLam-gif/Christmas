@@ -20,11 +20,22 @@ export const GESTURES = Object.freeze({
 });
 
 export const PERSONALIZATION = {
+  // Tiêu đề chính trên màn TREE (Playfair Display)
   title: 'Merry Christmas',
-  recipientName: 'MY DEAREST',
-  year: '2025',
-  storyMessage: 'Next time, come watch the snow with me.',
-  senderSignature: '— Always Yours',
+  // Dòng phụ dưới tiêu đề màn TREE
+  subtitle: 'A LITTLE WINTER GIFT FOR YOU',
+  // Dòng gợi ý phía dưới cây trên màn TREE
+  clickHint: 'Click the tree to unwrap the magic',
+  // Lời nhắn 2 dòng góc trên trái ở cảnh SNOW (hiện dần sau 2 giây)
+  storyLines: ["Next time, let's watch", 'the snow fall together.'],
+  // Dòng phụ nhỏ dưới vạch mảnh ở cảnh SNOW
+  storySubline: 'MERRY CHRISTMAS',
+};
+
+export const AUDIO_CONFIG = {
+  // Đường dẫn nhạc nền tùy chọn (nếu chưa có file, nút âm thanh tự ẩn; không tự phát khi mở trang)
+  bgmUrl: '/public/audio/bgm.mp3',
+  volume: 0.45,
 };
 
 export const PHOTO_ITEMS = [
@@ -41,13 +52,13 @@ export const PHOTO_ITEMS = [
 ];
 
 export const COLORS = {
-  // Nền chuyển tròn: #0c2a30 (giữa) -> #020708 (mép)
-  bgNightCenter: 0x0c2a30,
-  bgNightEdge: 0x020708,
+  // Nền xanh navy màn chính TREE: #16233f (giữa) -> #070b18 (mép)
+  bgNightCenter: 0x16233f,
+  bgNightEdge: 0x070b18,
 
-  // Nền xanh dương đậm cho cảnh SNOW
-  bgSnowCenter: 0x10245c,
-  bgSnowEdge: 0x06102e,
+  // Nền xanh đêm mùa đông sâu cho cảnh SNOW
+  bgSnowCenter: 0x14264a,
+  bgSnowEdge: 0x060c1d,
 
   fogNightDensity: 0.014,
   fogSnowDensity: 0.02,

@@ -20,10 +20,27 @@ const MIME_TYPES = {
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
   '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
 };
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
+
+  // Lightweight optional-asset manifest so missing optional files (/public/audio/bgm.mp3, /public/silhouette.png)
+  // degrade cleanly without emitting red 404 errors in the browser console
+  if (urlPath === '/__optional-assets') {
+    const payload = JSON.stringify({
+      bgm: fs.existsSync(path.join(__dirname, 'public', 'audio', 'bgm.mp3')),
+      silhouette: fs.existsSync(path.join(__dirname, 'public', 'silhouette.png')),
+    });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(payload);
+    return;
+  }
+
   const safePath = path.normalize(urlPath === '/' ? '/index.html' : urlPath).replace(/^(\.\.[/\\])+/, '');
   const filePath = path.join(__dirname, safePath);
 

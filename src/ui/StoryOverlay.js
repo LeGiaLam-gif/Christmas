@@ -5,24 +5,33 @@ import {
 } from '../config.js';
 
 /**
- * Manages the top HUD title/subtitle, active state badge, and the
- * SNOW Story Blur-to-Sharp word-by-word typography reveal at 3.0s.
+ * Manages:
+ * - Main TREE Playfair Display title, subtitle & bottom click-to-unwrap invite
+ * - SNOW top-left Cormorant Garamond italic reveal after 2.0s (with thin rule & subline)
+ * - Switching cleanly between right-corner main controls and bottom-left SNOW controls
  */
 export class StoryOverlay {
   constructor() {
     this.headerEl = document.getElementById('hud-header');
     this.titleEl = document.getElementById('hud-title');
     this.subtitleEl = document.getElementById('hud-subtitle');
-    this.statePillEl = document.getElementById('state-pill');
+
+    this.clickHintEl = document.getElementById('tree-click-hint');
+    this.clickHintTextEl = document.getElementById('tree-click-hint-text');
 
     this.storyContainerEl = document.getElementById('story-container');
     this.storyQuoteEl = document.getElementById('story-quote');
-    this.storySignatureEl = document.getElementById('story-signature');
+    this.storySublineEl = document.getElementById('story-subline');
 
-    this.wordSpans = [];
+    this.mainControlsEl = document.getElementById('main-controls');
+    this.snowControlsEl = document.getElementById('snow-controls');
+    this.handWidgetEl = document.getElementById('hand-widget');
+
     this.hasTriggeredReveal = false;
+    this.currentState = APP_STATES.TREE;
 
     this._initContent();
+    this.onStateChange(APP_STATES.TREE);
   }
 
   _initContent() {
@@ -30,44 +39,56 @@ export class StoryOverlay {
       this.titleEl.textContent = PERSONALIZATION.title;
     }
     if (this.subtitleEl) {
-      this.subtitleEl.textContent = `TO ${PERSONALIZATION.recipientName} \u2022 MERRY CHRISTMAS ${PERSONALIZATION.year}`;
+      this.subtitleEl.textContent = PERSONALIZATION.subtitle;
+    }
+    if (this.clickHintTextEl) {
+      this.clickHintTextEl.textContent = PERSONALIZATION.clickHint;
     }
 
     if (this.storyQuoteEl) {
       this.storyQuoteEl.innerHTML = '';
-      const words = PERSONALIZATION.storyMessage.split(' ');
-      this.wordSpans = words.map((word, idx) => {
+      const lines = Array.isArray(PERSONALIZATION.storyLines)
+        ? PERSONALIZATION.storyLines
+        : [String(PERSONALIZATION.storyMessage || '')];
+      for (const line of lines) {
         const span = document.createElement('span');
-        span.className = 'story-word';
-        span.textContent = word;
-        span.style.animationDelay = `${idx * SNOW_TIMELINE.wordDelaySeconds}s`;
+        span.className = 'story-line';
+        span.textContent = line;
         this.storyQuoteEl.appendChild(span);
-        return span;
-      });
+      }
     }
 
-    if (this.storySignatureEl) {
-      this.storySignatureEl.textContent = PERSONALIZATION.senderSignature;
-      const totalWordDelay =
-        this.wordSpans.length * SNOW_TIMELINE.wordDelaySeconds +
-        SNOW_TIMELINE.signatureExtraDelay;
-      this.storySignatureEl.style.animationDelay = `${totalWordDelay}s`;
+    if (this.storySublineEl) {
+      this.storySublineEl.textContent = PERSONALIZATION.storySubline || 'MERRY CHRISTMAS';
     }
   }
 
   onStateChange(nextState) {
-    if (this.statePillEl) {
-      this.statePillEl.textContent = nextState;
-    }
+    this.currentState = nextState;
+    const isSnow = nextState === APP_STATES.SNOW;
+    const isTree = nextState === APP_STATES.TREE;
+    const isPhoto = nextState === APP_STATES.PHOTO;
 
     if (this.headerEl) {
-      this.headerEl.classList.toggle(
-        'is-subtle',
-        nextState === APP_STATES.SNOW || nextState === APP_STATES.PHOTO
-      );
+      this.headerEl.classList.toggle('is-hidden', isSnow);
+      this.headerEl.classList.toggle('is-subtle', isPhoto);
     }
 
-    if (nextState !== APP_STATES.SNOW) {
+    if (this.clickHintEl) {
+      this.clickHintEl.classList.toggle('is-hidden', !isTree);
+    }
+
+    if (this.mainControlsEl) {
+      this.mainControlsEl.hidden = isSnow;
+    }
+    if (this.snowControlsEl) {
+      this.snowControlsEl.hidden = !isSnow;
+    }
+    if (this.handWidgetEl) {
+      this.handWidgetEl.classList.toggle('is-snow-layout', isSnow);
+    }
+
+    if (!isSnow) {
       this._resetStoryReveal();
     }
   }
@@ -77,24 +98,12 @@ export class StoryOverlay {
     if (this.storyContainerEl) {
       this.storyContainerEl.classList.remove('is-visible');
     }
-    for (const span of this.wordSpans) {
-      span.classList.remove('is-revealed');
-    }
-    if (this.storySignatureEl) {
-      this.storySignatureEl.classList.remove('is-revealed');
-    }
   }
 
   _triggerStoryReveal() {
     this.hasTriggeredReveal = true;
     if (this.storyContainerEl) {
       this.storyContainerEl.classList.add('is-visible');
-    }
-    for (const span of this.wordSpans) {
-      span.classList.add('is-revealed');
-    }
-    if (this.storySignatureEl) {
-      this.storySignatureEl.classList.add('is-revealed');
     }
   }
 

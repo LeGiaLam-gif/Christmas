@@ -2,21 +2,19 @@ import * as THREE from 'three';
 import { APP_STATES } from '../config.js';
 
 /**
- * Mouse & Keyboard controls that work 100% independently of webcam:
- * - Key `1` = TREE
- * - Key `2` = EXPLODE
- * - Key `3` = PHOTO
- * - Key `4` = SNOW
- * - Key `Esc` = go back (PHOTO -> EXPLODE -> TREE)
- * - Drag mouse = rotate smoothly
- * - Click Polaroid = PHOTO (click empty background in PHOTO = back to EXPLODE)
+ * Mouse & Keyboard controls (works 100% independently of webcam):
+ * - Key `1` = TREE, `2` = EXPLODE, `3` = PHOTO, `4` = SNOW, `Esc` = back
+ * - Drag mouse = rotate islandGroup (resumes 60s/rev auto-spin on release)
+ * - Click directly on the tree in TREE (not a drag) = EXPLODE
+ * - Click Polaroid in EXPLODE/PHOTO = PHOTO (click empty background in PHOTO = EXPLODE)
  */
 export class InputFallback {
-  constructor({ canvas, camera, stateMachine, polaroidGallery }) {
+  constructor({ canvas, camera, stateMachine, polaroidGallery, treeHitTarget }) {
     this.canvas = canvas;
     this.camera = camera;
     this.stateMachine = stateMachine;
     this.polaroidGallery = polaroidGallery;
+    this.treeHitTarget = treeHitTarget || null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
@@ -90,7 +88,10 @@ export class InputFallback {
 
     if (this.stateMachine.state !== APP_STATES.PHOTO) {
       const nextRotY = this.stateMachine.targetRotY + dx * 0.0075;
-      const nextRotX = this.stateMachine.targetRotX + dy * 0.0045;
+      const nextRotX =
+        this.stateMachine.state === APP_STATES.EXPLODE
+          ? this.stateMachine.targetRotX + dy * 0.0045
+          : 0;
       this.stateMachine.setPanTarget(nextRotY, nextRotX);
     }
   }
@@ -107,21 +108,37 @@ export class InputFallback {
     this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-    const meshes = this.polaroidGallery.getInteractiveMeshes();
-    const hits = this.raycaster.intersectObjects(meshes, false);
 
-    if (hits.length > 0) {
-      const hitIndex = hits[0].object.userData.polaroidIndex;
-      if (
-        this.stateMachine.state === APP_STATES.PHOTO &&
-        this.polaroidGallery.activeIndex === hitIndex
-      ) {
+    // In TREE state: clicking directly on the tree unwraps into EXPLODE
+    if (this.stateMachine.state === APP_STATES.TREE && this.treeHitTarget) {
+      const treeHits = this.raycaster.intersectObject(this.treeHitTarget, false);
+      if (treeHits.length > 0) {
         this.stateMachine.setState(APP_STATES.EXPLODE);
-      } else {
-        this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: hitIndex });
+        return;
       }
-    } else if (this.stateMachine.state === APP_STATES.PHOTO) {
-      this.stateMachine.setState(APP_STATES.EXPLODE);
+    }
+
+    // In EXPLODE / PHOTO: clicking a Polaroid focuses it; clicking empty space exits PHOTO
+    if (
+      this.stateMachine.state === APP_STATES.EXPLODE ||
+      this.stateMachine.state === APP_STATES.PHOTO
+    ) {
+      const meshes = this.polaroidGallery.getInteractiveMeshes();
+      const hits = this.raycaster.intersectObjects(meshes, false);
+
+      if (hits.length > 0) {
+        const hitIndex = hits[0].object.userData.polaroidIndex;
+        if (
+          this.stateMachine.state === APP_STATES.PHOTO &&
+          this.polaroidGallery.activeIndex === hitIndex
+        ) {
+          this.stateMachine.setState(APP_STATES.EXPLODE);
+        } else {
+          this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: hitIndex });
+        }
+      } else if (this.stateMachine.state === APP_STATES.PHOTO) {
+        this.stateMachine.setState(APP_STATES.EXPLODE);
+      }
     }
   }
 

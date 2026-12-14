@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { APP_STATES, GESTURES, HAND_CONFIG } from './config.js';
+import { APP_STATES, GESTURES, HAND_CONFIG, tree } from './config.js';
 import { SceneManager, getSnowMoundHeight } from './core/SceneManager.js';
 import { PostProcessing } from './core/PostProcessing.js';
 import { StateMachine } from './core/StateMachine.js';
 import { HandTracker } from './systems/HandTracker.js';
 import { GestureClassifier } from './systems/GestureClassifier.js';
 import { InputFallback } from './systems/InputFallback.js';
+import { AudioController } from './systems/AudioController.js';
 import { ChristmasTree } from './actors/ChristmasTree.js';
 import { PolaroidGallery } from './actors/PolaroidGallery.js';
 import { Snowman } from './actors/Snowman.js';
@@ -21,15 +22,15 @@ class ChristmasExperienceApp {
   constructor() {
     this.webglCanvas = document.getElementById('webgl-canvas');
     this.videoEl = document.getElementById('webcam');
+    this.handWidgetEl = document.getElementById('hand-widget');
     this.handCanvasEl = document.getElementById('hand-canvas');
     this.handGestureLabelEl = document.getElementById('hand-gesture-label');
 
     this.btnWebcam = document.getElementById('btn-webcam');
-    this.webcamDot = document.getElementById('webcam-dot');
-    this.webcamBtnText = document.getElementById('webcam-btn-text');
-    this.btnGuide = document.getElementById('btn-guide');
-    this.btnGuideClose = document.getElementById('btn-guide-close');
-    this.guidePanel = document.getElementById('guide-panel');
+    this.btnAudio = document.getElementById('btn-audio');
+    this.btnSnowBack = document.getElementById('btn-snow-back');
+    this.btnSnowWebcam = document.getElementById('btn-snow-webcam');
+    this.treeClickHintEl = document.getElementById('tree-click-hint');
 
     this.clock = new THREE.Clock();
     this.elapsedTime = 0;
@@ -81,10 +82,25 @@ class ChristmasExperienceApp {
     this.christmasTree = new ChristmasTree();
     this.snowIsland = new SnowIsland();
     this.polaroidGallery = new PolaroidGallery();
+
+    // Invisible click hit-cone around the untouched tree so clicking the tree (not dragging) unwraps to EXPLODE
+    const hitHeight = tree.topY - tree.foliageBottomY + 0.95;
+    const hitGeo = new THREE.CylinderGeometry(0.32, tree.baseRadius * 0.96, hitHeight, 16, 1, false);
+    const hitMat = new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      colorWrite: false,
+    });
+    this.treeHitMesh = new THREE.Mesh(hitGeo, hitMat);
+    this.treeHitMesh.position.y = (tree.topY + tree.foliageBottomY) * 0.5 + 0.12;
+    this.treeHitMesh.userData.hideInBloom = true;
+
     this.islandGroup.add(
       this.christmasTree.group,
       this.snowIsland.group,
-      this.polaroidGallery.group
+      this.polaroidGallery.group,
+      this.treeHitMesh
     );
     scene.add(this.islandGroup);
 
@@ -121,11 +137,14 @@ class ChristmasExperienceApp {
       }
     });
 
+    this.audioController = new AudioController(this.btnAudio);
+
     this.inputFallback = new InputFallback({
       canvas: this.webglCanvas,
       camera: this.sceneManager.camera,
       stateMachine: this.stateMachine,
       polaroidGallery: this.polaroidGallery,
+      treeHitTarget: this.treeHitMesh,
     });
 
     this.stateMachine.onStateChange((nextState, _prevState, options) => {
@@ -152,28 +171,40 @@ class ChristmasExperienceApp {
       });
     }
 
-    if (this.btnGuide && this.guidePanel) {
-      this.btnGuide.addEventListener('click', () => {
-        this.guidePanel.hidden = !this.guidePanel.hidden;
+    if (this.btnSnowWebcam) {
+      this.btnSnowWebcam.addEventListener('click', () => {
+        this.handTracker.toggle();
       });
     }
 
-    if (this.btnGuideClose && this.guidePanel) {
-      this.btnGuideClose.addEventListener('click', () => {
-        this.guidePanel.hidden = true;
+    if (this.btnSnowBack) {
+      this.btnSnowBack.addEventListener('click', () => {
+        this.stateMachine.setState(APP_STATES.TREE);
+      });
+    }
+
+    if (this.treeClickHintEl) {
+      this.treeClickHintEl.addEventListener('click', () => {
+        if (this.stateMachine.state === APP_STATES.TREE) {
+          this.stateMachine.setState(APP_STATES.EXPLODE);
+        }
       });
     }
   }
 
   _updateWebcamButton(status, label) {
-    if (this.webcamBtnText) {
-      this.webcamBtnText.textContent = label;
+    const buttons = [this.btnWebcam, this.btnSnowWebcam].filter(Boolean);
+    for (const btn of buttons) {
+      btn.classList.remove('is-active', 'is-loading', 'is-error');
+      if (status === 'active') btn.classList.add('is-active');
+      else if (status === 'loading') btn.classList.add('is-loading');
+      else if (status === 'error') btn.classList.add('is-error');
+      btn.title = label || 'Toggle Camera';
     }
-    if (this.webcamDot) {
-      this.webcamDot.classList.remove('is-active', 'is-loading', 'is-error');
-      if (status === 'active') this.webcamDot.classList.add('is-active');
-      else if (status === 'loading') this.webcamDot.classList.add('is-loading');
-      else if (status === 'error') this.webcamDot.classList.add('is-error');
+
+    // Camera skeleton widget is strictly shown ONLY when camera is active/loading
+    if (this.handWidgetEl) {
+      this.handWidgetEl.hidden = status !== 'active' && status !== 'loading';
     }
   }
 
