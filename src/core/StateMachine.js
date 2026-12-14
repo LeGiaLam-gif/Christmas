@@ -193,13 +193,12 @@ export class StateMachine {
       this.treeScale = this._to.treeScale;
     }
 
-    // Gentle idle spin when user is not actively dragging
+    // Gentle idle spin: exact 60 seconds per full 360-deg revolution (2*PI / 60 rad/s)
+    // Continues smoothly after user releases mouse drag
     if (!this.isUserRotating) {
-      if (this.state === APP_STATES.TREE) {
-        this.targetRotY += dt * 0.22;
-        this.targetRotX = damp(this.targetRotX, 0, 2.5, dt);
-      } else if (this.state === APP_STATES.SNOW) {
-        this.targetRotY += dt * 0.16;
+      const autoSpinSpeed = (Math.PI * 2.0) / 60.0;
+      if (this.state === APP_STATES.TREE || this.state === APP_STATES.SNOW) {
+        this.targetRotY += dt * autoSpinSpeed;
         this.targetRotX = damp(this.targetRotX, 0, 2.5, dt);
       }
     }

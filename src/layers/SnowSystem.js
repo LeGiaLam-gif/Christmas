@@ -78,9 +78,10 @@ const MOUND_FRAGMENT_SHADER = /* glsl */ `
     float rimFade = smoothstep(0.38, 0.88, radialNorm);
     snowCol = mix(snowCol, darkPerimeter, rimFade * 0.90);
 
-    // Strictly dimmer than the topper star & zero bloom
+    // Strictly dimmer than the topper star & zero bloom;
+    // Wide snow plain fades in smoothly during SNOW state so the rotating SnowIsland stays compact in TREE
     snowCol = min(snowCol, vec3(0.32));
-    float alpha = 1.0 - smoothstep(0.44, 0.93, radialNorm);
+    float alpha = (1.0 - smoothstep(0.44, 0.93, radialNorm)) * uSnowBlend;
 
     if (alpha < 0.004) discard;
     gl_FragColor = vec4(snowCol, alpha);
@@ -111,6 +112,7 @@ const GROUND_PARTICLE_VERTEX = /* glsl */ `
 const GROUND_PARTICLE_FRAGMENT = /* glsl */ `
   uniform vec3 uLitColor;
   uniform vec3 uShadowColor;
+  uniform float uSnowBlend;
 
   varying float vRadial;
   varying float vAlpha;
@@ -123,7 +125,7 @@ const GROUND_PARTICLE_FRAGMENT = /* glsl */ `
     float edgeFade = 1.0 - smoothstep(0.40, 0.90, vRadial);
     vec3 col = mix(uLitColor * 0.44, uShadowColor * 0.65, smoothstep(0.14, 0.78, vRadial));
 
-    gl_FragColor = vec4(col, soft * edgeFade * vAlpha);
+    gl_FragColor = vec4(col, soft * edgeFade * vAlpha * uSnowBlend);
   }
 `;
 
@@ -264,8 +266,8 @@ function computeSurfaceNormal(x, z, out = new THREE.Vector3()) {
 }
 
 /**
- * Sculpted Volumetric Snow Ground + 150 Sparkles + Faint Footprints + 3 Snow-Nestled Gifts
- * + 3-Layer Falling Snow (strictly non-blooming, shared across TREE/EXPLODE/PHOTO/SNOW).
+ * Wide SNOW Landscape (fades in smoothly during SNOW to merge seamlessly with the rotating SnowIsland)
+ * + Independent 3-Layer Falling Snow (never rotates with islandGroup; shared across all states).
  */
 export class SnowSystem {
   constructor() {
@@ -276,9 +278,6 @@ export class SnowSystem {
 
     this._buildSnowMoundMesh();
     this._buildSnowSurfaceParticles();
-    this._buildSnowSurfaceSparkles();
-    this._buildFootprintTrail();
-    this._buildSnowGifts();
     this._buildFallingSnow();
     this._applyReducedMotion();
   }
@@ -416,6 +415,7 @@ export class SnowSystem {
       uniforms: {
         uLitColor: { value: new THREE.Color(COLORS.snowLit) },
         uShadowColor: { value: new THREE.Color(COLORS.snowShadow) },
+        uSnowBlend: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
       },
       transparent: true,
@@ -763,20 +763,18 @@ export class SnowSystem {
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
     this.groundParticleMaterial.uniforms.uPixelRatio.value = pr;
-    this.sparkleMaterial.uniforms.uPixelRatio.value = pr;
     this.snowMaterial.uniforms.uPixelRatio.value = pr;
   }
 
   update(dt, elapsedTime, snowBlend = 0, explodeProgress = 0, treeOffsetX = 0) {
+    this.moundMesh.visible = snowBlend > 0.008;
+    this.groundParticles.visible = snowBlend > 0.008;
+
     this.moundMaterial.uniforms.uSnowBlend.value = snowBlend;
     this.moundMaterial.uniforms.uExplode.value = explodeProgress;
     this.moundMaterial.uniforms.uGlowCenterX.value = treeOffsetX;
+    this.groundParticleMaterial.uniforms.uSnowBlend.value = snowBlend;
 
-    // Respect live config toggles for footprints & snow gifts
-    this.footprintsGroup.visible = Boolean(snow.footprints);
-    this.giftsGroup.visible = Boolean(snow.gifts);
-
-    this.sparkleMaterial.uniforms.uTime.value = elapsedTime;
     this.snowMaterial.uniforms.uSnowBoost.value = snowBlend;
 
     const speedScale = (this.reducedMotion ? 0.35 : 1.0) * (1.0 + snowBlend * 0.25);

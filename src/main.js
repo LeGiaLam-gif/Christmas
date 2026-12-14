@@ -11,6 +11,7 @@ import { PolaroidGallery } from './actors/PolaroidGallery.js';
 import { Snowman } from './actors/Snowman.js';
 import { PointCloudCharacters } from './actors/PointCloudCharacters.js';
 import { Starfield } from './layers/Starfield.js';
+import { SnowIsland } from './layers/SnowIsland.js';
 import { SnowSystem } from './layers/SnowSystem.js';
 import { FloatingHouses } from './layers/FloatingHouses.js';
 import { HandSkeletonCanvas } from './ui/HandSkeletonCanvas.js';
@@ -60,6 +61,7 @@ class ChristmasExperienceApp {
       this.postProcessing.resize(w, h);
       this.stateMachine.updateViewportMetrics(this.sceneManager.camera);
       this.christmasTree.onResize();
+      this.snowIsland.onResize();
       this.starfield.onResize();
       this.snowSystem.onResize();
       this.pointCloudCharacters.onResize();
@@ -73,12 +75,18 @@ class ChristmasExperienceApp {
     this.starfield = new Starfield();
     scene.add(this.starfield.group);
 
-    // Primary interactive cluster (Unified Particle Tree + Polaroids rotate & slide together)
-    this.worldGroup = new THREE.Group();
+    // Primary rotating island cluster: untouched ChristmasTree + SnowIsland + gifts + ground sparkles
+    // Only islandGroup rotates around the exact trunk centerline (x=0, z=0); sky/stars/snowfall stay stationary.
+    this.islandGroup = new THREE.Group();
     this.christmasTree = new ChristmasTree();
+    this.snowIsland = new SnowIsland();
     this.polaroidGallery = new PolaroidGallery();
-    this.worldGroup.add(this.christmasTree.group, this.polaroidGallery.group);
-    scene.add(this.worldGroup);
+    this.islandGroup.add(
+      this.christmasTree.group,
+      this.snowIsland.group,
+      this.polaroidGallery.group
+    );
+    scene.add(this.islandGroup);
 
     // SNOW Story layers & actors (hidden during TREE/EXPLODE/PHOTO)
     this.snowSystem = new SnowSystem();
@@ -253,15 +261,16 @@ class ChristmasExperienceApp {
       this.stateMachine.snowBlend,
       this.stateMachine.treeOffsetX
     );
-    this.worldGroup.position.x = this.stateMachine.treeOffsetX;
-    this.worldGroup.scale.setScalar(this.stateMachine.treeScale);
-    // Keep trunk base anchored cleanly onto the sculpted snow mound when scaled & shifted in SNOW
+    this.islandGroup.position.x = this.stateMachine.treeOffsetX;
+    this.islandGroup.scale.setScalar(this.stateMachine.treeScale);
+    // Keep island + trunk base anchored cleanly onto the wide snow landscape height when scaled & shifted in SNOW
     const targetGroundY = getSnowMoundHeight(this.stateMachine.treeOffsetX, 0);
     const originGroundY = getSnowMoundHeight(0, 0);
-    this.worldGroup.position.y =
+    this.islandGroup.position.y =
       (targetGroundY - originGroundY * this.stateMachine.treeScale) * this.stateMachine.snowBlend;
-    this.worldGroup.rotation.y = this.stateMachine.rotY;
-    this.worldGroup.rotation.x = this.stateMachine.rotX;
+    // Rotate ONLY islandGroup around trunk axis; allow vertical pitch only when exploded in EXPLODE
+    this.islandGroup.rotation.y = this.stateMachine.rotY;
+    this.islandGroup.rotation.x = this.stateMachine.rotX * this.stateMachine.progress;
 
     // 4. Update 3D Actors & Layers
     this.starfield.update(this.elapsedTime);
@@ -269,6 +278,11 @@ class ChristmasExperienceApp {
       this.elapsedTime,
       this.stateMachine.progress,
       this.stateMachine.rotY
+    );
+    this.snowIsland.update(
+      this.elapsedTime,
+      this.stateMachine.snowBlend,
+      this.stateMachine.progress
     );
     this.polaroidGallery.update(
       dt,
