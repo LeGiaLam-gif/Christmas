@@ -11,19 +11,72 @@ const SPACE_VERTEX_SHADER = /* glsl */ `
 
 const SPACE_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uCenterColor;
+  uniform vec3 uMidColor;
   uniform vec3 uEdgeColor;
   uniform float uAspect;
   varying vec2 vUv;
 
+  // Triangular-distribution Interleaved Gradient Noise (eliminates 8-bit gradient banding cleanly)
+  float ignTriDither(vec2 fragCoord) {
+    float n = fract(52.9829189 * fract(dot(fragCoord, vec2(0.06711056, 0.00583715))));
+    float t = n * 2.0 - 1.0;
+    return sign(t) * (1.0 - sqrt(max(0.0, 1.0 - abs(t))));
+  }
+
   void main() {
-    // Smooth radial night gradient: #16233f (center) -> #070b18 (edge)
-    vec2 centered = vUv - vec2(0.5, 0.46);
-    centered.x *= max(0.72, min(1.38, uAspect * 0.64));
-    float radial = smoothstep(0.0, 0.85, length(centered) * 1.42);
-    vec3 color = mix(uCenterColor, uEdgeColor, radial);
+    // 3-stop radial gradient centered right behind the tree: #1b4452 (center) -> #132d47 (mid) -> #0a1528 (4 corners)
+    vec2 delta = vUv - vec2(0.5, 0.47);
+    float scaleX = uAspect >= 1.0 ? min(1.26, uAspect * 0.76) : 1.0;
+    float scaleY = uAspect < 1.0 ? min(1.24, (1.0 / max(uAspect, 0.35)) * 0.72) : 1.0;
+    vec2 scaled = vec2(delta.x * scaleX, delta.y * scaleY);
+    float cornerRef = length(vec2(0.5 * scaleX, 0.53 * scaleY));
+    float r = clamp(length(scaled) / max(cornerRef, 0.001), 0.0, 1.0);
+
+    vec3 color;
+    if (r < 0.48) {
+      color = mix(uCenterColor, uMidColor, smoothstep(0.0, 0.48, r));
+    } else {
+      color = mix(uMidColor, uEdgeColor, smoothstep(0.48, 1.0, r));
+    }
+
+    // Dither in linear space (~±0.75 LSB in sRGB after ACES) so dark teal-to-navy gradient has zero banding
+    float dither = ignTriDither(gl_FragCoord.xy);
+    color = max(vec3(0.0), color + vec3(dither * 0.0014));
+
     gl_FragColor = vec4(color, 1.0);
   }
 `;
+
+/**
+ * Computes exact inverse-ACESFilmic linear RGB for a target hex color so that after
+ * OutputPass applies ACESFilmicToneMapping + linearToSRGB, the fullscreen backdrop hits
+ * the exact target sRGB colors (#1b4452, #132d47, #0a1528) without dark-toe crushing to black.
+ */
+function precompensateACESColor(hex) {
+  const target = new THREE.Color(hex);
+  const t = [target.r, target.g, target.b];
+  const IN = [0.59719, 0.35458, 0.04823, 0.07600, 0.90834, 0.01566, 0.02840, 0.13383, 0.83777];
+  const OUT = [1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602];
+  const mul3 = (m, v) => [
+    m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
+    m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+    m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
+  ];
+  const evalAces = (lin) => {
+    const v = mul3(IN, [lin[0] / 0.6, lin[1] / 0.6, lin[2] / 0.6]);
+    const r = v.map((x) => (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081));
+    return mul3(OUT, r).map((c) => Math.max(0, Math.min(1, c)));
+  };
+
+  const inv = [t[0], t[1], t[2]];
+  for (let i = 0; i < 36; i++) {
+    const out = evalAces(inv);
+    for (let k = 0; k < 3; k++) {
+      inv[k] = Math.max(0, inv[k] + (t[k] - out[k]) * 0.72);
+    }
+  }
+  return new THREE.Color().setRGB(inv[0], inv[1], inv[2], THREE.LinearSRGBColorSpace);
+}
 
 /**
  * Shared sculpted volumetric snow terrain offset:
@@ -94,12 +147,15 @@ export class SceneManager {
     this.height = window.innerHeight;
     this.resizeCallbacks = [];
 
-    this._nightCenter = new THREE.Color(COLORS.bgNightCenter);
-    this._nightEdge = new THREE.Color(COLORS.bgNightEdge);
-    this._snowCenter = new THREE.Color(COLORS.bgSnowCenter);
-    this._snowEdge = new THREE.Color(COLORS.bgSnowEdge);
+    this._nightCenter = precompensateACESColor(COLORS.bgNightCenter);
+    this._nightMid = precompensateACESColor(COLORS.bgNightMid);
+    this._nightEdge = precompensateACESColor(COLORS.bgNightEdge);
+    this._snowCenter = precompensateACESColor(COLORS.bgSnowCenter);
+    this._snowMid = precompensateACESColor(COLORS.bgSnowMid);
+    this._snowEdge = precompensateACESColor(COLORS.bgSnowEdge);
 
     this._curCenter = this._nightCenter.clone();
+    this._curMid = this._nightMid.clone();
     this._curEdge = this._nightEdge.clone();
 
     this.renderer = new THREE.WebGLRenderer({
@@ -145,7 +201,6 @@ export class SceneManager {
     this.applyCameraForState(1.0);
 
     this._setupSpaceBackdrop();
-    this._setupBackgroundGlowHalo();
     this._setupLights();
 
     this._boundResize = this._onResize.bind(this);
@@ -525,6 +580,7 @@ export class SceneManager {
       fragmentShader: SPACE_FRAGMENT_SHADER,
       uniforms: {
         uCenterColor: { value: this._curCenter },
+        uMidColor: { value: this._curMid },
         uEdgeColor: { value: this._curEdge },
         uAspect: { value: this.width / Math.max(this.height, 1) },
       },
@@ -537,50 +593,6 @@ export class SceneManager {
     this.spaceMesh.renderOrder = -1000;
     this.spaceMesh.userData.hideInBloom = true;
     this.scene.add(this.spaceMesh);
-  }
-
-  /**
-   * Soft radial-gradient background glow sprite (#123842, opacity 0.35) behind tree center.
-   * Always faces camera (THREE.Sprite), stays stationary (not in islandGroup), depthWrite false, no bloom.
-   */
-  _setupBackgroundGlowHalo() {
-    const size = 256;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-
-    const cx = size * 0.5;
-    const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
-    grad.addColorStop(0.0, 'rgba(18, 56, 66, 1.0)');   // #123842
-    grad.addColorStop(0.32, 'rgba(18, 56, 66, 0.78)');
-    grad.addColorStop(0.62, 'rgba(18, 56, 66, 0.28)');
-    grad.addColorStop(0.86, 'rgba(18, 56, 66, 0.06)');
-    grad.addColorStop(1.0, 'rgba(18, 56, 66, 0.0)');
-
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-
-    this.bgGlowTexture = new THREE.CanvasTexture(canvas);
-    this.bgGlowTexture.colorSpace = THREE.SRGBColorSpace;
-
-    this.bgGlowBaseOpacity = 0.35;
-    this.bgGlowMaterial = new THREE.SpriteMaterial({
-      map: this.bgGlowTexture,
-      color: 0xffffff,
-      transparent: true,
-      opacity: this.bgGlowBaseOpacity,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-    });
-
-    this.bgGlowSprite = new THREE.Sprite(this.bgGlowMaterial);
-    this.bgGlowSprite.position.set(0, -0.15, -4.8);
-    this.bgGlowSprite.scale.set(14.0, 14.0, 1.0);
-    this.bgGlowSprite.renderOrder = -10;
-    this.bgGlowSprite.userData.hideInBloom = true;
-    this.scene.add(this.bgGlowSprite);
   }
 
   _setupLights() {
@@ -604,9 +616,10 @@ export class SceneManager {
     this.scene.add(this.coreWarmLight);
   }
 
-  updateAtmosphere(snowBlend, treeOffsetX = 0, treeWeight = 1.0) {
-    this._curEdge.copy(this._nightEdge).lerp(this._snowEdge, snowBlend);
+  updateAtmosphere(snowBlend, treeOffsetX = 0) {
     this._curCenter.copy(this._nightCenter).lerp(this._snowCenter, snowBlend);
+    this._curMid.copy(this._nightMid).lerp(this._snowMid, snowBlend);
+    this._curEdge.copy(this._nightEdge).lerp(this._snowEdge, snowBlend);
 
     this.scene.background = this._curEdge;
     this.scene.fog.color.copy(this._curEdge);
@@ -615,12 +628,6 @@ export class SceneManager {
       (COLORS.fogSnowDensity - COLORS.fogNightDensity) * snowBlend;
 
     this.coreWarmLight.position.x = treeOffsetX;
-
-    if (this.bgGlowSprite) {
-      const haloOpacity = this.bgGlowBaseOpacity * Math.max(0, Math.min(1, treeWeight));
-      this.bgGlowMaterial.opacity = haloOpacity;
-      this.bgGlowSprite.visible = haloOpacity > 0.005;
-    }
   }
 
   onResize(callback) {

@@ -52,16 +52,18 @@ export const PHOTO_ITEMS = [
 ];
 
 export const COLORS = {
-  // Nền xanh navy màn chính TREE: #16233f (giữa) -> #070b18 (mép)
-  bgNightCenter: 0x16233f,
-  bgNightEdge: 0x070b18,
+  // Nền xanh sâu màn chính TREE (gradient 3 điểm tâm sau cây -> giữa -> 4 góc, không dùng đen)
+  bgNightCenter: 0x1b4452,
+  bgNightMid: 0x132d47,
+  bgNightEdge: 0x0a1528,
 
   // Nền xanh đêm mùa đông sâu cho cảnh SNOW
-  bgSnowCenter: 0x14264a,
-  bgSnowEdge: 0x060c1d,
+  bgSnowCenter: 0x18325c,
+  bgSnowMid: 0x102246,
+  bgSnowEdge: 0x09142b,
 
-  fogNightDensity: 0.014,
-  fogSnowDensity: 0.02,
+  fogNightDensity: 0.009,
+  fogSnowDensity: 0.018,
 
   // Thân cây dạng hạt (#c8873a, #e0a85a, #8a5526)
   trunkAmber: 0xc8873a,
