@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { APP_STATES, GESTURES, HAND_CONFIG, light, tree } from './config.js';
+import { APP_STATES, GESTURES, HAND_CONFIG, light, tree, treeView } from './config.js';
 import { SceneManager, getSnowMoundHeight } from './core/SceneManager.js';
 import { PostProcessing } from './core/PostProcessing.js';
 import { StateMachine } from './core/StateMachine.js';
@@ -51,6 +51,12 @@ class ChristmasExperienceApp {
     this.lastGestureResult = { detected: false, gesture: GESTURES.NONE, panTarget: null };
     this.isTreeHovered = false;
     this.treeHoverBlend = 0;
+
+    // Cumulative rotation tracker in TREE for smooth automatic angle switch after N full turns
+    this.treeTurnAccumRad = 0;
+    this._lastTreeRotY = 0;
+    this._wasInTreeState = true;
+    this._hasTriggeredAutoViewSwitch = false;
 
     this._initCore();
     this._initWorld();
@@ -334,6 +340,29 @@ class ChristmasExperienceApp {
     const hoverSpinScale = 1.0 - 0.70 * this.treeHoverBlend;
     const autoSpinMultiplier = this.reducedMotion ? hoverSpinScale * 0.25 : hoverSpinScale;
     this.stateMachine.update(dt, { autoSpinMultiplier });
+
+    // Track completed full 360-deg rotations in TREE and smoothly switch camera view after N turns
+    const inTreeNow = this.stateMachine.state === APP_STATES.TREE;
+    if (inTreeNow) {
+      if (this._wasInTreeState) {
+        const deltaYaw = Math.abs(this.stateMachine.rotY - this._lastTreeRotY);
+        if (deltaYaw > 0 && deltaYaw < Math.PI) {
+          this.treeTurnAccumRad += deltaYaw;
+        }
+      }
+      this._lastTreeRotY = this.stateMachine.rotY;
+
+      const targetTurns = treeView.autoSwitchAfterTurns ?? 0;
+      if (
+        !this._hasTriggeredAutoViewSwitch &&
+        targetTurns > 0 &&
+        this.treeTurnAccumRad >= targetTurns * Math.PI * 2.0
+      ) {
+        this._hasTriggeredAutoViewSwitch = true;
+        this.sceneManager.triggerPostSpinViewSwitch();
+      }
+    }
+    this._wasInTreeState = inTreeNow;
 
     // 2b. Auto-framed (and user-zoomed) camera strictly in TREE; restores exact legacy camera in EXPLODE/PHOTO/SNOW
     const treeCamWeight = Math.max(

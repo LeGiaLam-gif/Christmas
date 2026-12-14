@@ -188,12 +188,24 @@ export class SceneManager {
     this._lastTreeWeight = 1.0;
 
     // Interactive zoom & vertical orbit pitch state strictly for UI 1 (TREE)
-    this._targetTreeZoom = this._clampTreeZoom(treeView.defaultZoom);
+    // Starts at the lower heroic angle (initialPitchDeg / initialZoom) and glides smoothly to
+    // (cameraPitchDeg / defaultZoom) after treeView.autoSwitchAfterTurns full rotations.
+    const rawStartZoom =
+      typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
+    const isNarrowPortrait = this.width / Math.max(this.height, 1) < 0.85;
+    const startZoom = isNarrowPortrait ? Math.min(rawStartZoom, treeView.defaultZoom) : rawStartZoom;
+    const startPitch =
+      typeof treeView.initialPitchDeg === 'number'
+        ? treeView.initialPitchDeg
+        : treeView.cameraPitchDeg;
+    this._targetTreeZoom = this._clampTreeZoom(startZoom);
     this._currentTreeZoom = this._targetTreeZoom;
-    this._targetTreePitchDeg = treeView.cameraPitchDeg;
-    this._currentTreePitchDeg = treeView.cameraPitchDeg;
+    this._targetTreePitchDeg = this._clampTreePitchDeg(startPitch);
+    this._currentTreePitchDeg = this._targetTreePitchDeg;
     this._targetHoverPitchDeg = 0;
     this._currentHoverPitchDeg = 0;
+    this._hasAutoSwitchedView = false;
+    this._autoSwitchTween = null;
 
     // 360-deg rotation-invariant envelope rings extracted from islandGroup geometries
     this._treeEnvelopeRings = [];
@@ -430,6 +442,9 @@ export class SceneManager {
    */
   multiplyTreeZoom(factor) {
     if (!Number.isFinite(factor) || factor <= 0) return;
+    if (Math.abs(factor - 1.0) > 1e-4) {
+      this._autoSwitchTween = null;
+    }
     this._targetTreeZoom = this._clampTreeZoom(this._targetTreeZoom * factor);
   }
 
@@ -438,7 +453,27 @@ export class SceneManager {
    */
   addTreePitchDeg(deltaDeg) {
     if (!Number.isFinite(deltaDeg)) return;
+    if (Math.abs(deltaDeg) > 1e-4) {
+      this._autoSwitchTween = null;
+    }
     this._targetTreePitchDeg = this._clampTreePitchDeg(this._targetTreePitchDeg + deltaDeg);
+  }
+
+  /**
+   * Smoothly glides the TREE camera from its current (pitch, zoom) back to the standard elevated
+   * framing (cameraPitchDeg, defaultZoom) via easeInOutCubic after completing autoSwitchAfterTurns rotations.
+   */
+  triggerPostSpinViewSwitch() {
+    this._hasAutoSwitchedView = true;
+    const duration = Math.max(0.25, treeView.autoSwitchDuration ?? 2.8);
+    this._autoSwitchTween = {
+      fromPitch: this._currentTreePitchDeg,
+      toPitch: this._clampTreePitchDeg(treeView.cameraPitchDeg),
+      fromZoom: this._currentTreeZoom,
+      toZoom: this._clampTreeZoom(treeView.defaultZoom),
+      elapsed: 0,
+      duration,
+    };
   }
 
   /**
@@ -451,11 +486,23 @@ export class SceneManager {
   }
 
   /**
-   * Resets UI 1 (TREE) zoom & vertical pitch smoothly back to default config values.
+   * Resets UI 1 (TREE) zoom & vertical pitch smoothly back to the active phase's default values.
    */
   resetTreeZoom() {
-    this._targetTreeZoom = this._clampTreeZoom(treeView.defaultZoom);
-    this._targetTreePitchDeg = this._clampTreePitchDeg(treeView.cameraPitchDeg);
+    this._autoSwitchTween = null;
+    const useStandard = this._hasAutoSwitchedView;
+    const rawInitZoom =
+      typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
+    const isNarrowPortrait = this.width / Math.max(this.height, 1) < 0.85;
+    const initZoom = isNarrowPortrait ? Math.min(rawInitZoom, treeView.defaultZoom) : rawInitZoom;
+    const targetZoom = useStandard ? treeView.defaultZoom : initZoom;
+    const targetPitch = useStandard
+      ? treeView.cameraPitchDeg
+      : typeof treeView.initialPitchDeg === 'number'
+        ? treeView.initialPitchDeg
+        : treeView.cameraPitchDeg;
+    this._targetTreeZoom = this._clampTreeZoom(targetZoom);
+    this._targetTreePitchDeg = this._clampTreePitchDeg(targetPitch);
     this._targetHoverPitchDeg = 0;
   }
 
@@ -591,12 +638,35 @@ export class SceneManager {
     // Frame-rate independent smooth damping for interactive TREE zoom & vertical elevation orbit
     const hoverTarget = reducedMotion ? 0 : this._targetHoverPitchDeg;
     if (dt > 0) {
-      const smoothZoom = 1.0 - Math.exp(-treeView.zoomSmoothness * dt);
-      this._currentTreeZoom += (this._targetTreeZoom - this._currentTreeZoom) * smoothZoom;
-
       const pitchSpeed = treeView.pitchSmoothness || 6.5;
       const smoothPitch = 1.0 - Math.exp(-pitchSpeed * dt);
-      this._currentTreePitchDeg += (this._targetTreePitchDeg - this._currentTreePitchDeg) * smoothPitch;
+
+      if (this._autoSwitchTween && w > 0.01) {
+        // Silky easeInOutCubic cinematic glide after completing 5 rotations
+        const tw = this._autoSwitchTween;
+        tw.elapsed = Math.min(tw.duration, tw.elapsed + dt);
+        const t = tw.elapsed / tw.duration;
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        this._currentTreePitchDeg = tw.fromPitch + (tw.toPitch - tw.fromPitch) * e;
+        this._targetTreePitchDeg = this._currentTreePitchDeg;
+        this._currentTreeZoom = tw.fromZoom + (tw.toZoom - tw.fromZoom) * e;
+        this._targetTreeZoom = this._currentTreeZoom;
+
+        if (tw.elapsed >= tw.duration) {
+          this._targetTreePitchDeg = tw.toPitch;
+          this._currentTreePitchDeg = tw.toPitch;
+          this._targetTreeZoom = tw.toZoom;
+          this._currentTreeZoom = tw.toZoom;
+          this._autoSwitchTween = null;
+        }
+      } else {
+        const smoothZoom = 1.0 - Math.exp(-treeView.zoomSmoothness * dt);
+        this._currentTreeZoom += (this._targetTreeZoom - this._currentTreeZoom) * smoothZoom;
+        this._currentTreePitchDeg +=
+          (this._targetTreePitchDeg - this._currentTreePitchDeg) * smoothPitch;
+      }
+
       this._currentHoverPitchDeg += (hoverTarget - this._currentHoverPitchDeg) * smoothPitch;
     } else {
       this._currentTreeZoom = this._targetTreeZoom;

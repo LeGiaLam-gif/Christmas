@@ -152,8 +152,16 @@ export const treeView = {
   safeBottomPct: 0.86,
   // Lề ngang an toàn mỗi bên trái/phải (0.05 = chừa tối thiểu 5% mỗi mép)
   safeSidePct: 0.05,
-  // Góc nhìn chúc xuống mặc định của camera (12–18 độ để thấy rõ mặt đảo, gò tuyết, quà và 2 vòng sáng)
+  // Góc nhìn chúc xuống mục tiêu sau khi xoay đủ số vòng (trạng thái chuẩn hiện tại: 15°, zoom 1.0x)
   cameraPitchDeg: 15.0,
+  // Góc nhìn mặc định lúc mới mở trang (góc thấp ~2.5° ngang mép tuyết, 2 vòng sáng cắt qua khối đá gai góc)
+  initialPitchDeg: 2.5,
+  // Mức phóng mặc định lúc mới mở trang (nhích gần nhẹ để nổi bật khối đá & cây trước khi chuyển về defaultZoom)
+  initialZoom: 1.08,
+  // Số vòng xoay trọn 360° trong màn TREE trước khi tự động đổi góc nhìn mượt về (cameraPitchDeg, defaultZoom); 0 = tắt
+  autoSwitchAfterTurns: 5,
+  // Thời lượng chuyển góc nhìn mượt mà (giây, nội suy easeInOutCubic) sau khi đủ số vòng xoay
+  autoSwitchDuration: 2.8,
   // Góc ngước nhìn thấp nhất khi kéo chuột lên (độ âm = nhìn từ dưới đáy đảo & bụi đáy nhìn lên cây)
   minPitchDeg: -28.0,
   // Góc nhìn chúc cao nhất khi kéo chuột xuống (độ dương = nhìn từ trên cao xuống mặt tuyết & vòng sáng)
