@@ -118,9 +118,9 @@ export class SceneManager {
     this.scene.background = this._curEdge;
     this.scene.fog = new THREE.FogExp2(COLORS.bgNightEdge, COLORS.fogNightDensity);
 
-    this.camera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 180);
-    this._probeCamera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 180);
-    this._legacyCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
+    this.camera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 220);
+    this._probeCamera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 220);
+    this._legacyCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 220);
 
     // Dual poses: legacy (EXPLODE/PHOTO/SNOW) and auto-framed (TREE) + interactive TREE zoom
     this._legacyPose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
@@ -460,7 +460,7 @@ export class SceneManager {
     };
 
     let dLo = 6.0;
-    let dHi = 46.0;
+    let dHi = 64.0;
     let chosenDist = dHi;
     let chosenLookY = this._envelopeMidY;
 
