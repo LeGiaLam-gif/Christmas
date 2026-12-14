@@ -137,7 +137,7 @@ export const TRANSITION_CONFIG = {
  */
 export const treeView = {
   // Tỉ lệ phóng mặc định trên màn TREE (1.0 = vừa khít cả sao, vòng ngoài 2.15R & đáy đá; >1.0 = phóng to hơn)
-  defaultZoom: 1.0,
+  defaultZoom: 1.35,
   // Mức thu nhỏ tối đa khi cuộn chuột xuống hoặc chụm 2 ngón (thấy nhiều bầu trời sao & không gian hơn)
   minZoom: 0.65,
   // Mức phóng to tối đa khi cuộn chuột lên hoặc tách 2 ngón (quan sát gần tán lá, quả châu & hộp quà)
@@ -157,9 +157,9 @@ export const treeView = {
   // Góc nhìn mặc định lúc mới mở trang (góc thấp ~2.5° ngang mép tuyết, 2 vòng sáng cắt qua khối đá gai góc)
   initialPitchDeg: 2.5,
   // Mức phóng mặc định lúc mới mở trang (nhích gần nhẹ để nổi bật khối đá & cây trước khi chuyển về defaultZoom)
-  initialZoom: 1.08,
+  initialZoom: 1.5,
   // Số vòng xoay trọn 360° trong màn TREE trước khi tự động đổi góc nhìn mượt về (cameraPitchDeg, defaultZoom); 0 = tắt
-  autoSwitchAfterTurns: 5,
+  autoSwitchAfterTurns: 1,
   // Thời lượng chuyển góc nhìn mượt mà (giây, nội suy easeInOutCubic) sau khi đủ số vòng xoay
   autoSwitchDuration: 2.8,
   // Góc ngước nhìn thấp nhất khi kéo chuột lên (độ âm = nhìn từ dưới đáy đảo & bụi đáy nhìn lên cây)
@@ -168,8 +168,8 @@ export const treeView = {
   maxPitchDeg: 58.0,
   // Độ nhạy đổi góc cao độ khi kéo chuột / ngón tay theo chiều dọc (độ trên mỗi pixel kéo)
   dragPitchSensitivity: 0.24,
-  // Góc nghiêng lên/xuống mượt khi chỉ di chuyển chuột trên màn hình mà chưa bấm kéo (đặt 0 để tắt)
-  hoverPitchDeg: 9.0,
+  // Góc nghiêng lên/xuống mượt khi chỉ di chuyển chuột trên màn hình mà chưa bấm kéo (0 = tắt, chỉ đổi góc khi bấm kéo)
+  hoverPitchDeg: 0,
   // Độ mượt khi camera nội suy góc nhìn lên/xuống (5–9 là êm dịu)
   pitchSmoothness: 6.5,
   // Góc mở ống kính dọc FOV (độ; tăng = không gian có chiều sâu rộng hơn, giảm = cảm giác gần hơn)
