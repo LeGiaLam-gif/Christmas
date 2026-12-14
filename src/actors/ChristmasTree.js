@@ -59,8 +59,8 @@ const PARTICLE_FRAGMENT_SHADER = /* glsl */ `
     float dist = length(gl_PointCoord - vec2(0.5));
     if (dist > 0.5) discard;
 
-    // Crisp soft round particle without additive white blowout
-    float edge = smoothstep(0.5, 0.08, dist);
+    // Crisp solid center with tight anti-aliased edge so fine 1-2 px needles stay vivid even over snow
+    float edge = smoothstep(0.5, 0.22, dist);
     gl_FragColor = vec4(vColor, edge * vAlpha);
   }
 `;
@@ -296,16 +296,18 @@ export class ChristmasTree {
       );
       tempColor.copy(cDeep).lerp(cLight, brightBias);
 
-      // Keep foliage richly legible down through the lower 1/3 while brightest at apex
-      const apexBoost = 0.88 + 0.22 * Math.pow(u, 1.35);
+      // Keep foliage richly legible down through the lower 1/3 while brightest at apex;
+      // deepen inner lower-third particles slightly so needles hold strong contrast against the snow behind
+      const innerDepthShade = (!isOuter && u < 0.36) ? 0.72 : 1.0;
+      const apexBoost = (0.90 + 0.20 * Math.pow(u, 1.35)) * innerDepthShade;
       colors[i3] = Math.min(1.0, tempColor.r * apexBoost);
       colors[i3 + 1] = Math.min(1.0, tempColor.g * apexBoost);
       colors[i3 + 2] = Math.min(1.0, tempColor.b * apexBoost);
 
-      sizes[i] = 1.28 + Math.random() * 0.82;
-      // Richer lower-third visibility without over-stacking into white patches
-      const lowerLift = u < 0.35 ? 0.08 * (1.0 - u / 0.35) : 0.0;
-      alphas[i] = (0.52 + lowerLift + 0.30 * Math.pow(u, 1.1)) * (0.78 + Math.random() * 0.22);
+      sizes[i] = (u < 0.36 ? 1.62 : 1.28) + Math.random() * 0.82;
+      // High crisp readability across the bottom 1/3 without over-stacking into white patches
+      const lowerLift = u < 0.38 ? 0.28 * (1.0 - u / 0.38) : 0.0;
+      alphas[i] = Math.min(0.96, (0.58 + lowerLift + 0.24 * Math.pow(u, 1.1)) * (0.84 + Math.random() * 0.16));
       phases[i] = Math.random();
     }
 
@@ -325,8 +327,8 @@ export class ChristmasTree {
         uMorph: { value: 0 },
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-        uMinSize: { value: 1.05 },
-        uMaxSize: { value: 2.15 },
+        uMinSize: { value: 1.15 },
+        uMaxSize: { value: 2.45 },
         uIsTrunk: { value: 0.0 },
         uOpacityScale: { value: 1.0 },
       },

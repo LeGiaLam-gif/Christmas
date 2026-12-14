@@ -69,10 +69,14 @@ export const COLORS = {
   starPaleGold: 0xfff0b8,
   starHaloGold: 0xffe28a,
 
-  // Nền tuyết
-  snowNearBase: 0xc9d8ea,
-  snowOuterEdge: 0x122a36,
+  // Nền tuyết có khối: mặt sáng #dce6f5, phần khuất xanh tím #3a4a6b, quầng vàng ấm quanh gốc
+  snowLit: 0xdce6f5,
+  snowShadow: 0x3a4a6b,
   snowWarmGlow: 0xffd9a0,
+  giftBurgundy: 0x7a1626,
+  giftBurgundyDeep: 0x651220,
+  giftCream: 0xe6dac4,
+  giftRibbonGold: 0xd9a938,
 
   // Khung ảnh Polaroid (không bloom)
   polaroidFrame: 0xd8d8d8,
@@ -109,9 +113,9 @@ export const tree = {
   // Bán kính đáy tán lá (tăng +8% từ 3.00 lên 3.24 để cân đối với tán dài hơn)
   baseRadius: 3.24,
   // Tổng số hạt tạo nên tán lá 8 tầng
-  leafCount: 21000,
+  leafCount: 24000,
   // Hệ số tăng mật độ hạt ở 1/3 đáy tán lá (giúp phần dưới đầy đặn, không còn thưa)
-  bottomDensity: 2.35,
+  bottomDensity: 3.0,
   // Độ trong suốt tổng thể của thân cây (nhìn mờ xuyên qua tán, không chói hơn lá)
   trunkOpacity: 0.44,
 };
@@ -166,11 +170,23 @@ export const SNOW_TIMELINE = {
   signatureExtraDelay: 0.55,
 };
 
+/**
+ * Cờ bật/tắt và cấu hình chi tiết cho nền tuyết có khối.
+ */
+export const snow = {
+  // Bật/tắt hàng dấu chân nhỏ mờ đi từ góc trái đến gốc cây
+  footprints: true,
+  // Bật/tắt 3 hộp quà nhỏ đỏ rượu & kem thắt nơ vàng nằm lún trong tuyết
+  gifts: true,
+  // Số lượng điểm lấp lánh nhỏ sáng tắt chậm lệch pha trên mặt tuyết
+  sparkleCount: 150,
+};
+
 export const SNOW_CONFIG = {
   groundY: -3.90,
-  moundRadius: 11.4,
+  moundRadius: 12.0,
   groundParticleCount: 8000,
-  groundSparkleCount: 56,
+  groundSparkleCount: snow.sparkleCount,
 
   farCount: 500,
   midCount: 250,

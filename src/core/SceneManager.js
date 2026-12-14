@@ -26,17 +26,48 @@ const SPACE_FRAGMENT_SHADER = /* glsl */ `
 `;
 
 /**
- * Shared snow mound surface undulation offset (center crest = +0.34 above groundY).
- * Used identically by SnowSystem (mound mesh, surface particles, glints), ChristmasTree, and Snowman.
+ * Shared sculpted volumetric snow terrain offset:
+ * - Soft mound piled gently around the trunk base (0, 0) so the tree feels planted in snow
+ * - Natural rolling snowdrifts & shallow hollows around the clearing for real 3D relief
+ * - Normalized so center crest (0, 0) remains cleanly at +0.34 (zero shift to camera framing)
  */
+function rawSnowRelief(x, z) {
+  const r2 = x * x + z * z;
+  // Distinct soft snow mound piled gently around the trunk base so the tree looks planted in snow
+  const trunkMound = 0.56 * Math.exp(-r2 / 3.8);
+  // Sculpted natural snowdrifts (varied heights across left, right, back & foreground)
+  const leftHill = 0.78 * Math.exp(-(((x + 4.3) * (x + 4.3)) / 5.2 + ((z - 0.6) * (z - 0.6)) / 4.2));
+  const rightHill = 0.72 * Math.exp(-(((x - 4.6) * (x - 4.6)) / 5.6 + ((z + 0.8) * (z + 0.8)) / 4.5));
+  const backLeftRidge = 0.64 * Math.exp(-(((x + 2.2) * (x + 2.2)) / 6.5 + ((z + 3.6) * (z + 3.6)) / 3.8));
+  const backRightRidge = 0.58 * Math.exp(-(((x - 2.6) * (x - 2.6)) / 6.8 + ((z + 3.8) * (z + 3.8)) / 4.0));
+  const frontRightSwell = 0.44 * Math.exp(-(((x - 2.8) * (x - 2.8)) / 4.2 + ((z - 2.1) * (z - 2.1)) / 3.2));
+  // Concave hollows between snowdrifts to catch blue-violet #3a4a6b shadows cleanly
+  const leftValley = -0.34 * Math.exp(-(((x + 2.3) * (x + 2.3)) / 2.8 + ((z - 1.5) * (z - 1.5)) / 2.6));
+  const rightValley = -0.28 * Math.exp(-(((x - 2.4) * (x - 2.4)) / 3.0 + ((z + 1.2) * (z + 1.2)) / 2.6));
+  // Natural wind-blown snow ripples
+  const ripples =
+    (0.11 * Math.sin(x * 0.72 + z * 0.42) + 0.075 * Math.cos(x * 0.45 - z * 0.85)) *
+    Math.exp(-r2 / 44.0);
+
+  return (
+    trunkMound +
+    leftHill +
+    rightHill +
+    backLeftRidge +
+    backRightRidge +
+    frontRightSwell +
+    leftValley +
+    rightValley +
+    ripples
+  );
+}
+
+const CENTER_RELIEF_BIAS = rawSnowRelief(0, 0) - 0.34;
+
 export function getSnowTerrainOffset(x = 0, z = 0) {
   const r2 = x * x + z * z;
-  const mound = 0.34 * Math.exp(-r2 / 14.5);
-  const wave =
-    (0.08 * Math.sin(x * 0.48) * Math.cos(z * 0.44) +
-      0.045 * Math.sin((x + z) * 0.65)) *
-    Math.exp(-r2 / 52.0);
-  return mound + wave;
+  // Keep center crest (0, 0) anchored cleanly at +0.34 (zero camera shift)
+  return rawSnowRelief(x, z) - CENTER_RELIEF_BIAS * Math.exp(-r2 / 14.0);
 }
 
 export function getSnowMoundHeight(x = 0, z = 0) {
