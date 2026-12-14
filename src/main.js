@@ -49,6 +49,8 @@ class ChristmasExperienceApp {
     this.zoomTriggeredByHand = false;
     this.lastHandSeenMs = 0;
     this.lastGestureResult = { detected: false, gesture: GESTURES.NONE, panTarget: null };
+    this.isTreeHovered = false;
+    this.treeHoverBlend = 0;
 
     this._initCore();
     this._initWorld();
@@ -169,10 +171,19 @@ class ChristmasExperienceApp {
       onToggleTree: () => {
         this.christmasTree.group.visible = !this.christmasTree.group.visible;
       },
+      onUnwrapTree: () => this.unwrapTreeFromMain(),
+      onTreeHoverChange: (hovered) => {
+        this.isTreeHovered = hovered;
+      },
     });
 
     this.stateMachine.onStateChange((nextState, _prevState, options) => {
       this.storyOverlay.onStateChange(nextState);
+
+      if (nextState !== APP_STATES.TREE) {
+        this.isTreeHovered = false;
+        this.webglCanvas.style.cursor = '';
+      }
 
       if (nextState === APP_STATES.PHOTO) {
         this.zoomTriggeredByHand = Boolean(options && options.fromHand);
@@ -186,6 +197,17 @@ class ChristmasExperienceApp {
     });
 
     this.handSkeletonCanvas.draw(null, GESTURES.NONE, false);
+  }
+
+  /**
+   * Shared unwrap action triggered identically by clicking the 3D tree OR clicking the hint <button>.
+   */
+  unwrapTreeFromMain() {
+    if (this.stateMachine.state === APP_STATES.TREE) {
+      this.isTreeHovered = false;
+      this.webglCanvas.style.cursor = '';
+      this.stateMachine.setState(APP_STATES.EXPLODE);
+    }
   }
 
   _initUIEvents() {
@@ -209,9 +231,7 @@ class ChristmasExperienceApp {
 
     if (this.treeClickHintEl) {
       this.treeClickHintEl.addEventListener('click', () => {
-        if (this.stateMachine.state === APP_STATES.TREE) {
-          this.stateMachine.setState(APP_STATES.EXPLODE);
-        }
+        this.unwrapTreeFromMain();
       });
     }
   }
@@ -308,8 +328,12 @@ class ChristmasExperienceApp {
     // 1. Hand Tracking & Gesture State Routing
     this._processHandTracking(nowMs);
 
-    // 2. Single-State Machine (easeInOutCubic 1.5s transitions)
-    this.stateMachine.update(dt);
+    // 2. Single-State Machine (easeInOutCubic 1.5s transitions + smooth hover spin slow-down to 30%)
+    const hoverTarget = this.isTreeHovered && this.stateMachine.state === APP_STATES.TREE ? 1.0 : 0.0;
+    this.treeHoverBlend += (hoverTarget - this.treeHoverBlend) * (1.0 - Math.exp(-7.0 * dt));
+    const hoverSpinScale = 1.0 - 0.70 * this.treeHoverBlend;
+    const autoSpinMultiplier = this.reducedMotion ? hoverSpinScale * 0.25 : hoverSpinScale;
+    this.stateMachine.update(dt, { autoSpinMultiplier });
 
     // 2b. Auto-framed (and user-zoomed) camera strictly in TREE; restores exact legacy camera in EXPLODE/PHOTO/SNOW
     const treeCamWeight = Math.max(
@@ -321,8 +345,7 @@ class ChristmasExperienceApp {
     // 3. Radial Night Space & Cluster Transforms
     this.sceneManager.updateAtmosphere(
       this.stateMachine.snowBlend,
-      this.stateMachine.treeOffsetX,
-      treeCamWeight
+      this.stateMachine.treeOffsetX
     );
     this.islandGroup.position.x = this.stateMachine.treeOffsetX;
     this.islandGroup.scale.setScalar(this.stateMachine.treeScale);
@@ -350,12 +373,16 @@ class ChristmasExperienceApp {
         : 1.0;
     const lightBreath = 1.0 + (breathRaw - 1.0) * treeCamWeight;
 
+    const ribbonHoverBoost = 1.0 + 0.15 * this.treeHoverBlend;
+
     this.starfield.update(this.elapsedTime);
     this.christmasTree.update(
       this.elapsedTime,
       this.stateMachine.progress,
       this.stateMachine.rotY,
-      lightBreath
+      lightBreath,
+      ribbonHoverBoost,
+      this.reducedMotion
     );
     this.snowIsland.update(
       this.elapsedTime,

@@ -13,7 +13,17 @@ import { APP_STATES, treeView } from '../config.js';
  * - Click Polaroid in EXPLODE/PHOTO = PHOTO (click empty background in PHOTO = EXPLODE)
  */
 export class InputFallback {
-  constructor({ canvas, camera, stateMachine, polaroidGallery, treeHitTarget, sceneManager, onToggleTree }) {
+  constructor({
+    canvas,
+    camera,
+    stateMachine,
+    polaroidGallery,
+    treeHitTarget,
+    sceneManager,
+    onToggleTree,
+    onUnwrapTree,
+    onTreeHoverChange,
+  }) {
     this.canvas = canvas;
     this.camera = camera;
     this.stateMachine = stateMachine;
@@ -21,6 +31,8 @@ export class InputFallback {
     this.treeHitTarget = treeHitTarget || null;
     this.sceneManager = sceneManager || null;
     this.onToggleTree = onToggleTree || null;
+    this.onUnwrapTree = onUnwrapTree || null;
+    this.onTreeHoverChange = onTreeHoverChange || null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
@@ -35,19 +47,44 @@ export class InputFallback {
     this.dragStartY = 0;
     this.lastX = 0;
     this.lastY = 0;
+    this.isTreeHovered = false;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onWheel = this._handleWheel.bind(this);
     this._onPointerDown = this._handlePointerDown.bind(this);
     this._onPointerMove = this._handlePointerMove.bind(this);
     this._onPointerUp = this._handlePointerUp.bind(this);
+    this._onPointerLeave = this._handlePointerLeave.bind(this);
 
     window.addEventListener('keydown', this._onKeyDown);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
     window.addEventListener('pointercancel', this._onPointerUp);
+  }
+
+  _setTreeHovered(hovered) {
+    const next = Boolean(hovered);
+    if (next === this.isTreeHovered) return;
+    this.isTreeHovered = next;
+    this.canvas.style.cursor = next ? 'pointer' : '';
+    if (this.onTreeHoverChange) {
+      this.onTreeHoverChange(next);
+    }
+  }
+
+  _isTouchDevice() {
+    return (
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(pointer: coarse)').matches
+    );
+  }
+
+  _handlePointerLeave() {
+    this._setTreeHovered(false);
   }
 
   _getPinchDistance() {
@@ -135,7 +172,27 @@ export class InputFallback {
   }
 
   _handlePointerMove(e) {
-    if (!this._activePointers.has(e.pointerId)) return;
+    // Desktop mouse hover over the tree in TREE state (strictly skipped on touchscreens)
+    if (!this._activePointers.has(e.pointerId)) {
+      if (
+        e.pointerType === 'mouse' &&
+        !this._isTouchDevice() &&
+        this.stateMachine.state === APP_STATES.TREE &&
+        this.treeHitTarget &&
+        e.target === this.canvas
+      ) {
+        const rect = this.canvas.getBoundingClientRect();
+        this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+        const hits = this.raycaster.intersectObject(this.treeHitTarget, false);
+        this._setTreeHovered(hits.length > 0);
+      } else {
+        this._setTreeHovered(false);
+      }
+      return;
+    }
+    this._setTreeHovered(false);
     this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     // Two-finger pinch-to-zoom on touchscreens in UI 1 (TREE)
@@ -202,11 +259,16 @@ export class InputFallback {
 
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    // In TREE state: clicking directly on the tree unwraps into EXPLODE
+    // In TREE state: clicking directly on the tree runs the exact shared unwrap handler
     if (this.stateMachine.state === APP_STATES.TREE && this.treeHitTarget) {
       const treeHits = this.raycaster.intersectObject(this.treeHitTarget, false);
       if (treeHits.length > 0) {
-        this.stateMachine.setState(APP_STATES.EXPLODE);
+        this._setTreeHovered(false);
+        if (this.onUnwrapTree) {
+          this.onUnwrapTree();
+        } else {
+          this.stateMachine.setState(APP_STATES.EXPLODE);
+        }
         return;
       }
     }
@@ -239,6 +301,7 @@ export class InputFallback {
     window.removeEventListener('keydown', this._onKeyDown);
     this.canvas.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
     window.removeEventListener('pointercancel', this._onPointerUp);

@@ -146,10 +146,10 @@ export const treeView = {
   wheelSensitivity: 0.0011,
   // Độ mượt khi camera nội suy mức zoom (6–10 là êm dịu, không bị giật)
   zoomSmoothness: 7.5,
-  // Giới hạn trên của vùng 3D trên màn TREE (0.22 = 22% từ mép trên; giảm để cây dâng gần tiêu đề hơn)
-  safeTopPct: 0.22,
-  // Giới hạn dưới của vùng 3D trên màn TREE (0.82 = 82% từ mép trên; tăng để cây hạ gần dòng gợi ý hơn)
-  safeBottomPct: 0.82,
+  // Giới hạn trên của vùng 3D trên màn TREE (0.26 = hạ cụm cây+đảo ~4% so với 0.22; sao luôn cách dòng phụ >=24px)
+  safeTopPct: 0.26,
+  // Giới hạn dưới của vùng 3D trên màn TREE (0.86 = hạ ~4% nhưng vẫn cách an toàn phía trên dòng gợi ý)
+  safeBottomPct: 0.86,
   // Lề ngang an toàn mỗi bên trái/phải (0.05 = chừa tối thiểu 5% mỗi mép)
   safeSidePct: 0.05,
   // Góc nhìn chúc xuống của camera (12–18 độ để thấy rõ mặt đảo, gò tuyết, quà và 2 vòng sáng)

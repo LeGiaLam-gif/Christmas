@@ -177,7 +177,7 @@ export class StateMachine {
     this.targetRotX = Math.max(-0.55, Math.min(0.55, rotX));
   }
 
-  update(dt) {
+  update(dt, { autoSpinMultiplier = 1.0 } = {}) {
     // Advance easeInOutCubic transition
     if (this._transitionElapsed < this._transitionDuration) {
       this._transitionElapsed = Math.min(
@@ -200,10 +200,10 @@ export class StateMachine {
       this.treeScale = this._to.treeScale;
     }
 
-    // Gentle idle spin: exact 60 seconds per full 360-deg revolution (2*PI / 60 rad/s)
+    // Gentle idle spin: 60s per full revolution, smoothly slowed to 30% on desktop tree hover
     // Continues smoothly after user releases mouse drag
     if (!this.isUserRotating) {
-      const autoSpinSpeed = (Math.PI * 2.0) / 60.0;
+      const autoSpinSpeed = ((Math.PI * 2.0) / 60.0) * autoSpinMultiplier;
       if (this.state === APP_STATES.TREE || this.state === APP_STATES.SNOW) {
         this.targetRotY += dt * autoSpinSpeed;
         this.targetRotX = damp(this.targetRotX, 0, 2.5, dt);

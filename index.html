@@ -40,14 +40,11 @@
       <p class="story-subline" id="story-subline">MERRY CHRISTMAS</p>
     </section>
 
-    <!-- Bottom-center TREE glass pill prompt (pointer-events: none; click/tap directly on the tree to unwrap) -->
-    <div class="tree-click-hint" id="tree-click-hint" aria-hidden="false">
+    <!-- Bottom-center TREE interactive hint button (runs same unwrap handler as clicking the tree) -->
+    <button type="button" class="tree-click-hint" id="tree-click-hint">
       <span class="hint-text" id="tree-click-hint-text">Click the tree to unwrap the magic</span>
-      <svg class="hint-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 5v14" />
-        <path d="m18 13-6 6-6-6" />
-      </svg>
-    </div>
+      <span class="hint-sparkle" aria-hidden="true">✦</span>
+    </button>
   </div>
 
   <!-- Layer 3: Offscreen Webcam Video, On-Demand Hand Skeleton & Minimal Round Controls -->
