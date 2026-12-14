@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SNOW_CONFIG, snow, tree } from '../config.js';
+import { BLOOM_LAYER, SNOW_CONFIG, snow, tree } from '../config.js';
 
 // ============================================================================
 // Dimensions derived dynamically from config.js `tree.baseRadius` (no hardcoding)
@@ -571,6 +571,54 @@ const SPARKLE_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+// ============================================================================
+// Part D — 30 Golden Stardust Motes (#f7e3b5) Orbiting Around the Two Rings
+// ============================================================================
+const RING_DUST_VERTEX_SHADER = /* glsl */ `
+  attribute float aRadius;
+  attribute float aBaseAngle;
+  attribute float aSpeed;
+  attribute float aYBase;
+  attribute float aSize;
+  attribute float aPhase;
+
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uPixelRatio;
+  uniform float uReducedMotion;
+
+  varying float vAlpha;
+
+  void main() {
+    float driftRate = mix(aSpeed, 0.0, uReducedMotion);
+    float ang = aBaseAngle + uTime * driftRate;
+    float bob = sin(uTime * 1.15 + aPhase) * 0.05 * (1.0 - uReducedMotion);
+
+    vec3 pos = vec3(cos(ang) * aRadius, aYBase + bob, sin(ang) * aRadius);
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.55 + 0.45 * sin(uTime * 1.9 + aPhase * 3.0);
+    vAlpha = uOpacity * twinkle;
+
+    float distScale = 15.0 / max(-mvPosition.z, 2.0);
+    gl_PointSize = clamp(aSize * distScale, 2.0, 4.6) * uPixelRatio;
+  }
+`;
+
+const RING_DUST_FRAGMENT_SHADER = /* glsl */ `
+  varying float vAlpha;
+
+  void main() {
+    if (vAlpha < 0.005) discard;
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+    float soft = smoothstep(0.5, 0.04, dist);
+    // Warm #f7e3b5 stardust glow
+    gl_FragColor = vec4(vec3(0.969, 0.890, 0.710), soft * soft * vAlpha);
+  }
+`;
+
 /**
  * Sculpted Floating Snow Island with Per-Pixel Ray-Marched Snow Shader (60 FPS):
  * - Preserves outer wavy snow silhouette, scalloped hanging drip lip, and rugged craggy rock underside.
@@ -590,6 +638,7 @@ export class SnowIsland {
     this._buildSnowCap();
     this._buildRockUnderside();
     this._buildSurfaceSparkles();
+    this._buildMusicBoxRings();
   }
 
   /**
@@ -1079,19 +1128,141 @@ export class SnowIsland {
     this.group.add(this.sparklePoints);
   }
 
+  /**
+   * Part D — Two continuous smooth glowing gold rings (#f7e3b5, tubularSegments 256):
+   * - Inner ring: radius 1.85R, opacity 0.60
+   * - Outer ring: radius 2.15R, opacity 0.35
+   * - Non-subpixel tube thickness + 4x MSAA guarantees zero dashed/dotted dropouts
+   * - Depth-tested behind opaque snow cap & craggy rock (back half properly occluded)
+   * - 30 golden stardust motes drifting smoothly around both rings
+   */
+  _buildMusicBoxRings() {
+    this.ringsGroup = new THREE.Group();
+
+    const rInner = 1.85 * R;
+    const rOuter = 2.15 * R;
+    const tubeInner = 0.0105 * R; // ~0.034 units: delicate hairline, never sub-pixel
+    const tubeOuter = 0.0085 * R; // ~0.028 units: delicate hairline, never sub-pixel
+    const yInner = RIM_BASE_Y - 0.14 * R;
+    const yOuter = RIM_BASE_Y - 0.22 * R;
+
+    const ringColor = new THREE.Color(0xf7e3b5);
+
+    this.innerRingBaseOpacity = 0.6;
+    this.outerRingBaseOpacity = 0.35;
+
+    this.innerRingMat = new THREE.MeshBasicMaterial({
+      color: ringColor,
+      transparent: true,
+      opacity: this.innerRingBaseOpacity,
+      depthWrite: false,
+      depthTest: true,
+      toneMapped: false,
+    });
+    this.innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(rInner, tubeInner, 12, 256),
+      this.innerRingMat
+    );
+    this.innerRing.rotation.x = Math.PI * 0.5;
+    this.innerRing.position.y = yInner;
+    this.innerRing.renderOrder = 3;
+    this.innerRing.layers.enable(BLOOM_LAYER);
+
+    this.outerRingMat = new THREE.MeshBasicMaterial({
+      color: ringColor,
+      transparent: true,
+      opacity: this.outerRingBaseOpacity,
+      depthWrite: false,
+      depthTest: true,
+      toneMapped: false,
+    });
+    this.outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(rOuter, tubeOuter, 12, 256),
+      this.outerRingMat
+    );
+    this.outerRing.rotation.x = Math.PI * 0.5;
+    this.outerRing.position.y = yOuter;
+    this.outerRing.renderOrder = 3;
+    this.outerRing.layers.enable(BLOOM_LAYER);
+
+    // 30 golden stardust motes orbiting around & between the two rings
+    const dustCount = 30;
+    const dummyPos = new Float32Array(dustCount * 3);
+    const radii = new Float32Array(dustCount);
+    const baseAngles = new Float32Array(dustCount);
+    const speeds = new Float32Array(dustCount);
+    const yBases = new Float32Array(dustCount);
+    const sizes = new Float32Array(dustCount);
+    const phases = new Float32Array(dustCount);
+
+    for (let i = 0; i < dustCount; i++) {
+      const onInner = i < 16;
+      const baseR = onInner ? rInner : rOuter;
+      const baseY = onInner ? yInner : yOuter;
+      const r = baseR + (Math.random() - 0.5) * (0.14 * R);
+      const ang = (i / (onInner ? 16 : 14)) * Math.PI * 2.0 + Math.random() * 0.35;
+      const y = baseY + (Math.random() - 0.5) * (0.08 * R);
+
+      radii[i] = r;
+      baseAngles[i] = ang;
+      speeds[i] = (onInner ? 0.14 : -0.10) * (0.75 + Math.random() * 0.5);
+      yBases[i] = y;
+      sizes[i] = 2.0 + Math.random() * 1.5;
+      phases[i] = Math.random() * Math.PI * 2.0;
+
+      const i3 = i * 3;
+      dummyPos[i3] = Math.cos(ang) * r;
+      dummyPos[i3 + 1] = y;
+      dummyPos[i3 + 2] = Math.sin(ang) * r;
+    }
+
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
+    dustGeo.setAttribute('aRadius', new THREE.BufferAttribute(radii, 1));
+    dustGeo.setAttribute('aBaseAngle', new THREE.BufferAttribute(baseAngles, 1));
+    dustGeo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+    dustGeo.setAttribute('aYBase', new THREE.BufferAttribute(yBases, 1));
+    dustGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    this.ringDustMaterial = new THREE.ShaderMaterial({
+      vertexShader: RING_DUST_VERTEX_SHADER,
+      fragmentShader: RING_DUST_FRAGMENT_SHADER,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0.85 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uReducedMotion: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    this.ringDustPoints = new THREE.Points(dustGeo, this.ringDustMaterial);
+    this.ringDustPoints.frustumCulled = false;
+    this.ringDustPoints.renderOrder = 4;
+    this.ringDustPoints.userData.hideInBloom = true;
+
+    this.ringsGroup.add(this.innerRing, this.outerRing, this.ringDustPoints);
+    this.group.add(this.ringsGroup);
+  }
+
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
     this.sparkleMaterial.uniforms.uPixelRatio.value = pr;
+    this.ringDustMaterial.uniforms.uPixelRatio.value = pr;
   }
 
   update(
     elapsedTime,
     snowBlend = 0,
-    _explodeProgress = 0,
+    explodeProgress = 0,
     lightBreath = 1.0,
     reducedMotion = false,
     camera = null
   ) {
+    const treeOnly = Math.max(0.0, 1.0 - Math.max(snowBlend, explodeProgress) * 1.25);
     const inSnowScene = snowBlend > 0.35;
     this.rockMesh.visible = !inSnowScene;
     this.snowCapMesh.userData.hideInBloom = inSnowScene;
@@ -1117,5 +1288,15 @@ export class SnowIsland {
     this.sparkleMaterial.uniforms.uTime.value = elapsedTime;
     this.sparkleMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
     this.sparkleMaterial.uniforms.uSparkle.value = snow.sparkle ?? 1.0;
+
+    // Part D rings & 30 stardust motes strictly visible only in TREE (zero residue in EXPLODE/PHOTO/SNOW)
+    this.ringsGroup.visible = treeOnly > 0.01;
+    if (this.ringsGroup.visible) {
+      this.innerRingMat.opacity = this.innerRingBaseOpacity * treeOnly;
+      this.outerRingMat.opacity = this.outerRingBaseOpacity * treeOnly;
+      this.ringDustMaterial.uniforms.uTime.value = elapsedTime;
+      this.ringDustMaterial.uniforms.uOpacity.value = 0.85 * treeOnly;
+      this.ringDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+    }
   }
 }
