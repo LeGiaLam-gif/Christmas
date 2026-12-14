@@ -34,6 +34,18 @@ class ChristmasExperienceApp {
     this.clock = new THREE.Clock();
     this.elapsedTime = 0;
 
+    // Live prefers-reduced-motion observer (disables 6s island bobbing and 3.8s light breathing)
+    this.reducedMotion = false;
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      this._motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = Boolean(this._motionQuery.matches);
+      if (this._motionQuery.addEventListener) {
+        this._motionQuery.addEventListener('change', (e) => {
+          this.reducedMotion = Boolean(e.matches);
+        });
+      }
+    }
+
     this.zoomTriggeredByHand = false;
     this.lastHandSeenMs = 0;
     this.lastGestureResult = { detected: false, gesture: GESTURES.NONE, panTarget: null };
@@ -307,11 +319,16 @@ class ChristmasExperienceApp {
     );
     this.islandGroup.position.x = this.stateMachine.treeOffsetX;
     this.islandGroup.scale.setScalar(this.stateMachine.treeScale);
-    // Keep island rim nestled seamlessly into the wide snow ground when scaled & shifted right in SNOW
+    // Keep island rim nestled seamlessly into the wide snow ground when scaled & shifted right in SNOW;
+    // in TREE, float the entire islandGroup gently up & down on a calm 6-second sine cycle (disabled in reduced motion)
     const originGroundY = getSnowMoundHeight(0, 0);
     const wideSnowY = -3.68;
-    this.islandGroup.position.y =
+    const snowAnchorY =
       (wideSnowY - originGroundY * this.stateMachine.treeScale) * this.stateMachine.snowBlend;
+    const floatBobY = this.reducedMotion
+      ? 0
+      : Math.sin((this.elapsedTime * Math.PI * 2.0) / 6.0) * 0.095 * treeCamWeight;
+    this.islandGroup.position.y = snowAnchorY + floatBobY;
     // Rotate ONLY islandGroup around trunk axis; allow vertical pitch only when exploded in EXPLODE
     this.islandGroup.rotation.y = this.stateMachine.rotY;
     this.islandGroup.rotation.x = this.stateMachine.rotX * this.stateMachine.progress;
@@ -326,7 +343,9 @@ class ChristmasExperienceApp {
     this.snowIsland.update(
       this.elapsedTime,
       this.stateMachine.snowBlend,
-      this.stateMachine.progress
+      this.stateMachine.progress,
+      1.0,
+      this.reducedMotion
     );
     this.polaroidGallery.update(
       dt,

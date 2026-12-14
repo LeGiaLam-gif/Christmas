@@ -179,6 +179,48 @@ const RING_DUST_FRAGMENT = /* glsl */ `
   }
 `;
 
+const BOTTOM_DUST_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute float aDepthFade;
+  attribute float aPhase;
+
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uPixelRatio;
+  uniform float uReducedMotion;
+
+  varying float vAlpha;
+
+  void main() {
+    vec3 pos = position;
+    float sway = (1.0 - uReducedMotion);
+    pos.x += sin(uTime * 0.55 + aPhase) * 0.06 * sway;
+    pos.y += cos(uTime * 0.48 + aPhase * 1.3) * 0.05 * sway;
+    pos.z += sin(uTime * 0.50 + aPhase * 0.8) * 0.06 * sway;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.65 + 0.35 * sin(uTime * 1.2 + aPhase * 2.5);
+    vAlpha = aDepthFade * uOpacity * twinkle;
+
+    float distScale = 13.0 / max(-mvPosition.z, 2.0);
+    gl_PointSize = clamp(aSize * distScale, 1.2, 3.2) * uPixelRatio;
+  }
+`;
+
+const BOTTOM_DUST_FRAGMENT = /* glsl */ `
+  varying float vAlpha;
+
+  void main() {
+    if (vAlpha < 0.004) discard;
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+    float soft = smoothstep(0.5, 0.06, dist);
+    gl_FragColor = vec4(vec3(0.545, 0.722, 0.839), soft * soft * vAlpha);
+  }
+`;
+
 /**
  * Island nominal radius (~26-30% wider than foliage base `tree.baseRadius`).
  */
@@ -245,6 +287,7 @@ export class SnowIsland {
     this._buildSolidSnowDome();
     this._buildMicroSnowSparkles();
     this._buildMusicBoxRings();
+    this._buildBottomDust();
     this._buildIslandGifts();
   }
 
@@ -568,6 +611,70 @@ export class SnowIsland {
     this.group.add(this.ringsGroup);
   }
 
+  /**
+   * Layer 3 — ~150 sparse pale-blue dust motes (#8BB8D6) hanging softly beneath the floating island,
+   * progressively fading out the further down they hang (non-blooming; hidden outside TREE).
+   */
+  _buildBottomDust() {
+    const count = 150;
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const depthFades = new Float32Array(count);
+    const phases = new Float32Array(count);
+
+    const undersideTopY = SNOW_CONFIG.groundY - 0.62;
+    const maxDrop = 1.15;
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const dropFrac = Math.pow(Math.random(), 0.85); // 0 = near underside, 1 = deepest faint mist
+      const ang = Math.random() * Math.PI * 2.0;
+      // Gently tapers narrower as dust trails downward beneath the floating island
+      const maxRAtDepth = this.radius * (0.94 - dropFrac * 0.36);
+      const r = Math.sqrt(Math.random()) * maxRAtDepth;
+
+      const bowlOffset = Math.cos((r / Math.max(this.radius, 0.1)) * Math.PI * 0.45) * 0.24;
+      const x = Math.cos(ang) * r;
+      const z = Math.sin(ang) * r;
+      const y = undersideTopY - bowlOffset - dropFrac * maxDrop;
+
+      positions[i3] = x;
+      positions[i3 + 1] = y;
+      positions[i3 + 2] = z;
+
+      sizes[i] = (1.35 + Math.random() * 1.25) * (1.0 - dropFrac * 0.35);
+      // Progressively fainter downward ("càng xuống càng mờ")
+      depthFades[i] = Math.pow(1.0 - dropFrac, 1.85) * (0.42 + Math.random() * 0.24);
+      phases[i] = Math.random() * Math.PI * 2.0;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aDepthFade', new THREE.BufferAttribute(depthFades, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    this.bottomDustMaterial = new THREE.ShaderMaterial({
+      vertexShader: BOTTOM_DUST_VERTEX,
+      fragmentShader: BOTTOM_DUST_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 1.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uReducedMotion: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    this.bottomDustPoints = new THREE.Points(geo, this.bottomDustMaterial);
+    this.bottomDustPoints.frustumCulled = false;
+    this.bottomDustPoints.renderOrder = 0;
+    this.bottomDustPoints.userData.hideInBloom = true;
+    this.group.add(this.bottomDustPoints);
+  }
+
   _buildIslandGifts() {
     this.giftsGroup = new THREE.Group();
     this.giftsGroup.visible = Boolean(snow.gifts);
@@ -684,6 +791,7 @@ export class SnowIsland {
     const pr = Math.min(window.devicePixelRatio, 2);
     this.microSnowMaterial.uniforms.uPixelRatio.value = pr;
     this.ringDustMaterial.uniforms.uPixelRatio.value = pr;
+    this.bottomDustMaterial.uniforms.uPixelRatio.value = pr;
   }
 
   update(elapsedTime, snowBlend = 0, explodeProgress = 0, lightBreath = 1.0, reducedMotion = false) {
@@ -705,6 +813,14 @@ export class SnowIsland {
       this.ringDustMaterial.uniforms.uTime.value = elapsedTime;
       this.ringDustMaterial.uniforms.uOpacity.value = 0.78 * treeOnly;
       this.ringDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+    }
+
+    // Layer 3 sparse #8BB8D6 underside dust strictly visible only in TREE
+    this.bottomDustPoints.visible = treeOnly > 0.01;
+    if (this.bottomDustPoints.visible) {
+      this.bottomDustMaterial.uniforms.uTime.value = elapsedTime;
+      this.bottomDustMaterial.uniforms.uOpacity.value = treeOnly;
+      this.bottomDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
     }
 
     this.giftsGroup.visible = Boolean(snow.gifts);
