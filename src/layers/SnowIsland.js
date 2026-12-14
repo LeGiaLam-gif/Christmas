@@ -619,6 +619,52 @@ const RING_DUST_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+// ============================================================================
+// Part E — 150 Sparse Pale-Blue Bottom Dust Motes (#8bb8d6) Under Rock Base
+// ============================================================================
+const BOTTOM_DUST_VERTEX_SHADER = /* glsl */ `
+  attribute float aSize;
+  attribute float aDepthFade;
+  attribute float aPhase;
+
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uPixelRatio;
+  uniform float uReducedMotion;
+
+  varying float vAlpha;
+
+  void main() {
+    vec3 pos = position;
+    float sway = (1.0 - uReducedMotion);
+    pos.x += sin(uTime * 0.55 + aPhase) * 0.06 * sway;
+    pos.y += cos(uTime * 0.48 + aPhase * 1.3) * 0.05 * sway;
+    pos.z += sin(uTime * 0.50 + aPhase * 0.8) * 0.06 * sway;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.65 + 0.35 * sin(uTime * 1.2 + aPhase * 2.5);
+    vAlpha = aDepthFade * uOpacity * twinkle;
+
+    float distScale = 15.0 / max(-mvPosition.z, 2.0);
+    gl_PointSize = clamp(aSize * distScale, 1.4, 3.6) * uPixelRatio;
+  }
+`;
+
+const BOTTOM_DUST_FRAGMENT_SHADER = /* glsl */ `
+  varying float vAlpha;
+
+  void main() {
+    if (vAlpha < 0.004) discard;
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+    float soft = smoothstep(0.5, 0.06, dist);
+    // Exact #8bb8d6 pale winter-sky dust
+    gl_FragColor = vec4(vec3(0.545, 0.722, 0.839), soft * soft * vAlpha);
+  }
+`;
+
 /**
  * Sculpted Floating Snow Island with Per-Pixel Ray-Marched Snow Shader (60 FPS):
  * - Preserves outer wavy snow silhouette, scalloped hanging drip lip, and rugged craggy rock underside.
@@ -639,6 +685,8 @@ export class SnowIsland {
     this._buildRockUnderside();
     this._buildSurfaceSparkles();
     this._buildMusicBoxRings();
+    this._buildIslandGifts();
+    this._buildBottomDust();
   }
 
   /**
@@ -1248,10 +1296,213 @@ export class SnowIsland {
     this.group.add(this.ringsGroup);
   }
 
+  /**
+   * Part E — 5 cream & gold gift boxes with golden bows placed along the front snow apron
+   * (r = 1.05R .. 1.25R), bottoms touching exact getIslandHeight(x, z), warm emissive lift so
+   * shadow faces never turn dark/black, and soft contact shadows wired directly into the snow shader.
+   */
+  _buildIslandGifts() {
+    this.giftsGroup = new THREE.Group();
+    const showGifts = Boolean(snow.gifts);
+    this.giftsGroup.visible = showGifts;
+
+    const goldRibbonMat = new THREE.MeshStandardMaterial({
+      color: 0xe9be56,
+      emissive: 0x5c4214,
+      emissiveIntensity: 0.42,
+      metalness: 0.36,
+      roughness: 0.30,
+    });
+
+    // 5 front-arc gifts strictly between r = 1.05R and 1.25R (ang in ~56..140 deg, z > 0)
+    const giftSpecs = [
+      { ang: 1.00, rMul: 1.12, w: 0.40, h: 0.34, d: 0.38, kind: 'cream', rotY:  0.42 },
+      { ang: 1.36, rMul: 1.19, w: 0.34, h: 0.28, d: 0.34, kind: 'gold',  rotY: -0.35 },
+      { ang: 1.72, rMul: 1.10, w: 0.33, h: 0.39, d: 0.33, kind: 'ivory', rotY:  0.24 },
+      { ang: 2.06, rMul: 1.23, w: 0.42, h: 0.30, d: 0.38, kind: 'gold2', rotY: -0.58 },
+      { ang: 2.40, rMul: 1.07, w: 0.36, h: 0.33, d: 0.35, kind: 'cream', rotY:  0.65 },
+    ];
+
+    const palette = {
+      cream: { color: 0xf4ead3, emissive: 0x4a3d28, emissiveIntensity: 0.34, roughness: 0.54, metalness: 0.05 },
+      ivory: { color: 0xfaf2df, emissive: 0x524530, emissiveIntensity: 0.36, roughness: 0.50, metalness: 0.04 },
+      gold:  { color: 0xe6bf65, emissive: 0x543c16, emissiveIntensity: 0.38, roughness: 0.36, metalness: 0.24 },
+      gold2: { color: 0xdcb04c, emissive: 0x4d3512, emissiveIntensity: 0.36, roughness: 0.38, metalness: 0.26 },
+    };
+
+    const bowLoopGeo = new THREE.TorusGeometry(0.056, 0.015, 8, 18);
+    const knotGeo = new THREE.SphereGeometry(0.027, 10, 8);
+    const tailGeo = new THREE.BoxGeometry(0.024, 0.008, 0.092);
+
+    const eps = 0.08;
+    const up = new THREE.Vector3(0, 1, 0);
+    const slopeNormal = new THREE.Vector3();
+    const tiltQuat = new THREE.Quaternion();
+    const yawQuat = new THREE.Quaternion();
+
+    const contactShadows = [];
+
+    for (const g of giftSpecs) {
+      const r = g.rMul * R;
+      const gx = Math.cos(g.ang) * r;
+      const gz = Math.sin(g.ang) * r;
+
+      const boxGroup = new THREE.Group();
+      const matCfg = palette[g.kind];
+      const boxMat = new THREE.MeshStandardMaterial({
+        color: matCfg.color,
+        emissive: matCfg.emissive,
+        emissiveIntensity: matCfg.emissiveIntensity,
+        roughness: matCfg.roughness,
+        metalness: matCfg.metalness,
+      });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), boxMat);
+      body.position.y = g.h * 0.5;
+      boxGroup.add(body);
+
+      const lidH = g.h * 0.22;
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(g.w * 1.05, lidH, g.d * 1.05), boxMat);
+      lid.position.y = g.h - lidH * 0.38;
+      boxGroup.add(lid);
+
+      const bandW = 0.046;
+      const bandX = new THREE.Mesh(
+        new THREE.BoxGeometry(g.w * 1.07, g.h + 0.015, bandW),
+        goldRibbonMat
+      );
+      bandX.position.y = g.h * 0.5 + 0.004;
+
+      const bandZ = new THREE.Mesh(
+        new THREE.BoxGeometry(bandW, g.h + 0.015, g.d * 1.07),
+        goldRibbonMat
+      );
+      bandZ.position.y = g.h * 0.5 + 0.004;
+      boxGroup.add(bandX, bandZ);
+
+      const bowGroup = new THREE.Group();
+      bowGroup.position.y = g.h + lidH * 0.14;
+
+      const loopL = new THREE.Mesh(bowLoopGeo, goldRibbonMat);
+      loopL.scale.set(1.22, 0.72, 0.8);
+      loopL.position.set(-0.052, 0.032, 0);
+      loopL.rotation.set(0.28, 0.25, 0.42);
+
+      const loopR = new THREE.Mesh(bowLoopGeo, goldRibbonMat);
+      loopR.scale.set(1.22, 0.72, 0.8);
+      loopR.position.set(0.052, 0.032, 0);
+      loopR.rotation.set(-0.28, -0.25, -0.42);
+
+      const knot = new THREE.Mesh(knotGeo, goldRibbonMat);
+      knot.position.y = 0.024;
+
+      const tailL = new THREE.Mesh(tailGeo, goldRibbonMat);
+      tailL.position.set(-0.038, 0.009, 0.048);
+      tailL.rotation.set(0.18, -0.45, 0);
+
+      const tailR = new THREE.Mesh(tailGeo, goldRibbonMat);
+      tailR.position.set(0.038, 0.009, 0.048);
+      tailR.rotation.set(0.18, 0.45, 0);
+
+      bowGroup.add(loopL, loopR, knot, tailL, tailR);
+      boxGroup.add(bowGroup);
+
+      // Compute exact surface height & local snow slope normal so box bottom touches snow flush
+      const snowY = getIslandHeight(gx, gz);
+      const hL = getIslandHeight(gx - eps, gz);
+      const hR = getIslandHeight(gx + eps, gz);
+      const hD = getIslandHeight(gx, gz - eps);
+      const hU = getIslandHeight(gx, gz + eps);
+      slopeNormal.set(hL - hR, 2.0 * eps, hD - hU).normalize();
+      tiltQuat.setFromUnitVectors(up, slopeNormal);
+      yawQuat.setFromAxisAngle(up, g.rotY);
+
+      // Subtle 0.028 nestle ensures all 4 bottom corners seat firmly into curved snow with zero gap
+      boxGroup.position.set(gx, snowY - 0.028, gz);
+      boxGroup.quaternion.copy(tiltQuat).multiply(yawQuat);
+      this.giftsGroup.add(boxGroup);
+
+      contactShadows.push({
+        x: gx,
+        z: gz,
+        radius: Math.max(g.w, g.d) * 0.85,
+        strength: 0.56,
+      });
+    }
+
+    this.group.add(this.giftsGroup);
+    this.setGiftContactShadows(showGifts ? contactShadows : []);
+  }
+
+  /**
+   * Part E — 150 sparse pale-blue dust motes (#8bb8d6) fading gradually downward beneath the craggy rock underside.
+   */
+  _buildBottomDust() {
+    const count = 150;
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const depthFades = new Float32Array(count);
+    const phases = new Float32Array(count);
+
+    const rockBottomY = RIM_BASE_Y - 0.14 * R - ROCK_DEPTH * 1.12;
+    const dustStartY = RIM_BASE_Y - 0.30 * R;
+    const maxDrop = 0.85 * R;
+
+    for (let i = 0; i < count; i++) {
+      const i3 = i * 3;
+      const dropFrac = Math.pow(Math.random(), 0.85); // 0 = near rock flanks, 1 = deepest faint mist
+      const ang = Math.random() * Math.PI * 2.0;
+      const maxRAtDepth = ISLAND_RADIUS * (0.86 - dropFrac * 0.44);
+      const r = Math.sqrt(Math.random()) * maxRAtDepth;
+
+      // Follow the inverted rocky hull downwards so dust trails naturally below the craggy peak
+      const centerConeOffset = (1.0 - r / Math.max(ISLAND_RADIUS, 0.1)) * (dustStartY - rockBottomY) * 0.82;
+      const x = Math.cos(ang) * r + 0.14 * R * dropFrac;
+      const z = Math.sin(ang) * r - 0.08 * R * dropFrac;
+      const y = dustStartY - centerConeOffset - dropFrac * maxDrop;
+
+      positions[i3] = x;
+      positions[i3 + 1] = y;
+      positions[i3 + 2] = z;
+
+      sizes[i] = (1.45 + Math.random() * 1.35) * (1.0 - dropFrac * 0.35);
+      // Progressively fainter downward
+      depthFades[i] = Math.pow(1.0 - dropFrac, 1.85) * (0.48 + Math.random() * 0.26);
+      phases[i] = Math.random() * Math.PI * 2.0;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    geo.setAttribute('aDepthFade', new THREE.BufferAttribute(depthFades, 1));
+    geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    this.bottomDustMaterial = new THREE.ShaderMaterial({
+      vertexShader: BOTTOM_DUST_VERTEX_SHADER,
+      fragmentShader: BOTTOM_DUST_FRAGMENT_SHADER,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 1.0 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uReducedMotion: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    this.bottomDustPoints = new THREE.Points(geo, this.bottomDustMaterial);
+    this.bottomDustPoints.frustumCulled = false;
+    this.bottomDustPoints.renderOrder = 0;
+    this.bottomDustPoints.userData.hideInBloom = true;
+    this.group.add(this.bottomDustPoints);
+  }
+
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
     this.sparkleMaterial.uniforms.uPixelRatio.value = pr;
     this.ringDustMaterial.uniforms.uPixelRatio.value = pr;
+    this.bottomDustMaterial.uniforms.uPixelRatio.value = pr;
   }
 
   update(
@@ -1298,5 +1549,15 @@ export class SnowIsland {
       this.ringDustMaterial.uniforms.uOpacity.value = 0.85 * treeOnly;
       this.ringDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
     }
+
+    // Part E 150 sparse #8bb8d6 bottom dust motes strictly visible only in TREE
+    this.bottomDustPoints.visible = treeOnly > 0.01;
+    if (this.bottomDustPoints.visible) {
+      this.bottomDustMaterial.uniforms.uTime.value = elapsedTime;
+      this.bottomDustMaterial.uniforms.uOpacity.value = treeOnly;
+      this.bottomDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+    }
+
+    this.giftsGroup.visible = Boolean(snow.gifts);
   }
 }
