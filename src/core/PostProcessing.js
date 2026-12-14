@@ -121,12 +121,12 @@ export class PostProcessing {
         return;
       }
 
-      const isRenderable = obj.isMesh || obj.isPoints || obj.isLine;
+      const isRenderable = obj.isMesh || obj.isPoints || obj.isLine || obj.isSprite;
       if (!isRenderable) return;
 
       if (!this.bloomLayer.test(obj.layers)) {
-        if (obj.isPoints || obj.isLine) {
-          // Hide non-bloom particle layers (foliage, trunk, snow, stars, silhouette)
+        if (obj.isPoints || obj.isLine || obj.isSprite) {
+          // Hide non-bloom particle/sprite layers (foliage, trunk, snow, stars, bg glow halo, silhouette)
           obj.visible = false;
           this._hiddenObjects.push(obj);
         } else {

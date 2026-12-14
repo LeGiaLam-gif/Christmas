@@ -299,17 +299,23 @@ export class SceneManager {
           pushSample(tempV.y, r);
         }
 
-        // Always include exact transformed box corners for compact solid meshes (gifts, topper star/halo)
+        // Always include exact transformed box corners for compact solid meshes (gifts, topper star/halo),
+        // skipping wide circular geometries (island dome, music-box rings) so square box corners don't inflate radius by sqrt(2)
         if (obj.isMesh && !isSnowIslandMesh && obj.geometry.boundingBox) {
-          pushBoxCorners(obj.geometry.boundingBox, toLocal);
+          const bSizeX = obj.geometry.boundingBox.max.x - obj.geometry.boundingBox.min.x;
+          const bSizeZ = obj.geometry.boundingBox.max.z - obj.geometry.boundingBox.min.z;
+          if (Math.max(bSizeX, bSizeZ) < 1.8) {
+            pushBoxCorners(obj.geometry.boundingBox, toLocal);
+          }
         }
       });
     }
 
     if (!Number.isFinite(globalMinY) || !Number.isFinite(globalMaxY)) return;
 
-    // Add bloom glow halo envelope above the topper star derived directly from the topper's own geometry size
-    const starGlowPad = Math.max(0.28, topHaloSpanY * 0.48);
+    // Add bloom glow halo envelope above topper star + ±0.10 vertical allowance for the 6s gentle island float
+    const floatBobPad = 0.10;
+    const starGlowPad = Math.max(0.28, topHaloSpanY * 0.48) + floatBobPad;
     const starTopWithGlow = globalMaxY + starGlowPad;
     const starGlowR = Math.max(0.45, topHaloRadius + starGlowPad * 0.65);
 
@@ -335,12 +341,14 @@ export class SceneManager {
       rings.push({ y: minYPerBucket[b], r: maxRPerBucket[b] });
       rings.push({ y: maxYPerBucket[b], r: maxRPerBucket[b] });
     }
+    // Bottom float-bob allowance ring (keeps deepest #8BB8D6 bottom dust strictly above the 82% lower safe line)
+    rings.push({ y: globalMinY - floatBobPad, r: Math.max(0.5, maxRPerBucket[0]) });
     // Top bloom halo ring (ensures star glow stays cleanly below the 22% upper safe line)
     rings.push({ y: starTopWithGlow, r: starGlowR });
     rings.push({ y: globalMaxY, r: starGlowR });
 
     this._treeEnvelopeRings = rings;
-    this._envelopeMidY = (globalMinY + starTopWithGlow) * 0.5;
+    this._envelopeMidY = (globalMinY - floatBobPad + starTopWithGlow) * 0.5;
 
     this._computeTreeAutoFraming();
     this.applyCameraForState(this._lastTreeWeight);

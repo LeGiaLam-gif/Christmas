@@ -437,7 +437,9 @@ export class SnowIsland {
 
     this.islandMesh = new THREE.Mesh(geometry, this.islandMaterial);
     this.islandMesh.renderOrder = 1;
-    this.islandMesh.userData.hideInBloom = true;
+    // In TREE, keep hideInBloom=false so PostProcessing uses darkMaterial to occlude the back half of the music-box rings
+    // without blooming the snow itself; hide in bloom pass only when feathered translucent in SNOW
+    this.islandMesh.userData.hideInBloom = false;
     this.group.add(this.islandMesh);
   }
 
@@ -623,8 +625,8 @@ export class SnowIsland {
     const depthFades = new Float32Array(count);
     const phases = new Float32Array(count);
 
-    const undersideTopY = SNOW_CONFIG.groundY - 0.62;
-    const maxDrop = 1.15;
+    const undersideTopY = SNOW_CONFIG.groundY - 0.56;
+    const maxDrop = 0.86;
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
@@ -815,6 +817,7 @@ export class SnowIsland {
     this.islandMaterial.uniforms.uExplode.value = explodeProgress;
     this.islandMaterial.uniforms.uLightBreath.value = lightBreath;
     this.islandMaterial.depthWrite = snowBlend < 0.35;
+    this.islandMesh.userData.hideInBloom = snowBlend > 0.25;
 
     this.microSnowMaterial.uniforms.uTime.value = elapsedTime;
     this.microSnowMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
