@@ -686,9 +686,9 @@ export class ChristmasTree {
     this.topperBaseY = tree.topY + 0.28;
     this.topperGroup.position.set(0, this.topperBaseY, 0);
 
-    const diamondColor = new THREE.Color(COLORS.starPaleGold).multiplyScalar(1.32);
+    this._starBaseColor = new THREE.Color(COLORS.starPaleGold).multiplyScalar(1.32);
     this.topperMaterial = new THREE.MeshBasicMaterial({
-      color: diamondColor,
+      color: this._starBaseColor.clone(),
       transparent: true,
       opacity: 1.0,
     });
@@ -699,9 +699,9 @@ export class ChristmasTree {
     this.topperStar.layers.enable(BLOOM_LAYER);
     this.topperGroup.add(this.topperStar);
 
-    const haloColor = new THREE.Color(COLORS.starHaloGold).multiplyScalar(1.16);
+    this._haloBaseColor = new THREE.Color(COLORS.starHaloGold).multiplyScalar(1.16);
     this.haloMaterial = new THREE.MeshBasicMaterial({
-      color: haloColor,
+      color: this._haloBaseColor.clone(),
       transparent: true,
       opacity: 0.92,
     });
@@ -748,7 +748,7 @@ export class ChristmasTree {
     this.trunkMaterial.uniforms.uPixelRatio.value = pr;
   }
 
-  update(elapsedTime, morph, worldRotY = 0) {
+  update(elapsedTime, morph, worldRotY = 0, lightBreath = 1.0) {
     this.foliageMaterial.uniforms.uMorph.value = morph;
     this.foliageMaterial.uniforms.uTime.value = elapsedTime;
 
@@ -760,6 +760,8 @@ export class ChristmasTree {
     this.ribbonMaterial.uniforms.uTime.value = elapsedTime;
 
     const topperFade = Math.max(0.0, 1.0 - morph * 1.35);
+    this.topperMaterial.color.copy(this._starBaseColor).multiplyScalar(lightBreath);
+    this.haloMaterial.color.copy(this._haloBaseColor).multiplyScalar(lightBreath);
     this.topperMaterial.opacity = topperFade;
     this.haloMaterial.opacity = topperFade * 0.92;
     this.topperGroup.visible = topperFade > 0.01;

@@ -108,6 +108,19 @@ export const BLOOM_CONFIG = {
   threshold: 0.0,
 };
 
+/**
+ * Cấu hình nhịp thở ánh sáng đồng bộ cho ngôi sao đỉnh cây và PointLight #FFBE76 sát gốc cây.
+ * Tự động tắt khi trình duyệt bật `prefers-reduced-motion: reduce`.
+ */
+export const light = {
+  // Bật/tắt hiệu ứng nhịp thở ánh sáng (true = dao động êm hình sin; false = giữ nguyên độ sáng)
+  breathing: true,
+  // Chu kỳ một nhịp thở ánh sáng (giây; mặc định 3.8 giây)
+  breathPeriod: 3.8,
+  // Biên độ dao động cường độ sáng quanh mức gốc (0.15 = dao động ±15%)
+  breathAmount: 0.15,
+};
+
 export const TRANSITION_CONFIG = {
   defaultDuration: 1.5,
   photoDuration: 1.5,
@@ -161,8 +174,8 @@ export const tree = {
   leafCount: 24000,
   // Hệ số tăng mật độ hạt ở 1/3 đáy tán lá (1.0 = phân bố đều; tăng lên 2.0–3.5 giúp đáy tán đầy đặn hơn)
   bottomDensity: 3.0,
-  // Độ trong suốt tổng thể của thân cây (0.0 = ẩn thân; 0.35–0.55 = thấy mờ xuyên lá đẹp; >0.7 = thân rất rõ)
-  trunkOpacity: 0.44,
+  // Độ sáng / độ rõ lõi thân cây xuyên qua tán lá (giá trị cũ: 0.44 -> giảm 40% còn 60% = 0.264)
+  trunkOpacity: 0.264,
 };
 
 export const TREE_CONFIG = {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { APP_STATES, GESTURES, HAND_CONFIG, tree } from './config.js';
+import { APP_STATES, GESTURES, HAND_CONFIG, light, tree } from './config.js';
 import { SceneManager, getSnowMoundHeight } from './core/SceneManager.js';
 import { PostProcessing } from './core/PostProcessing.js';
 import { StateMachine } from './core/StateMachine.js';
@@ -335,17 +335,25 @@ class ChristmasExperienceApp {
     this.islandGroup.rotation.x = this.stateMachine.rotX * this.stateMachine.progress;
 
     // 4. Update 3D Actors & Layers
+    const breathPeriod = Math.max(0.2, light.breathPeriod || 3.8);
+    const breathRaw =
+      light.breathing && !this.reducedMotion
+        ? 1.0 + Math.sin((this.elapsedTime * Math.PI * 2.0) / breathPeriod) * light.breathAmount
+        : 1.0;
+    const lightBreath = 1.0 + (breathRaw - 1.0) * treeCamWeight;
+
     this.starfield.update(this.elapsedTime);
     this.christmasTree.update(
       this.elapsedTime,
       this.stateMachine.progress,
-      this.stateMachine.rotY
+      this.stateMachine.rotY,
+      lightBreath
     );
     this.snowIsland.update(
       this.elapsedTime,
       this.stateMachine.snowBlend,
       this.stateMachine.progress,
-      1.0,
+      lightBreath,
       this.reducedMotion
     );
     this.polaroidGallery.update(
