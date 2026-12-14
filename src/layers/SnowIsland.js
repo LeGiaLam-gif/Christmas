@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLORS, SNOW_CONFIG, snow, tree } from '../config.js';
+import { BLOOM_LAYER, COLORS, SNOW_CONFIG, snow, tree } from '../config.js';
 
 const ISLAND_VERTEX_SHADER = /* glsl */ `
   attribute float aTopMask;
@@ -135,6 +135,50 @@ const MICRO_SNOW_FRAGMENT = /* glsl */ `
   }
 `;
 
+const RING_DUST_VERTEX = /* glsl */ `
+  attribute float aRadius;
+  attribute float aBaseAngle;
+  attribute float aSpeed;
+  attribute float aYBase;
+  attribute float aSize;
+  attribute float aPhase;
+
+  uniform float uTime;
+  uniform float uOpacity;
+  uniform float uPixelRatio;
+  uniform float uReducedMotion;
+
+  varying float vAlpha;
+
+  void main() {
+    float driftRate = mix(aSpeed, 0.0, uReducedMotion);
+    float ang = aBaseAngle + uTime * driftRate;
+    float bob = sin(uTime * 1.15 + aPhase) * 0.04 * (1.0 - uReducedMotion);
+
+    vec3 pos = vec3(cos(ang) * aRadius, aYBase + bob, sin(ang) * aRadius);
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.55 + 0.45 * sin(uTime * 1.9 + aPhase * 3.0);
+    vAlpha = uOpacity * twinkle;
+
+    float distScale = 13.0 / max(-mvPosition.z, 2.0);
+    gl_PointSize = clamp(aSize * distScale, 1.8, 4.4) * uPixelRatio;
+  }
+`;
+
+const RING_DUST_FRAGMENT = /* glsl */ `
+  varying float vAlpha;
+
+  void main() {
+    if (vAlpha < 0.005) discard;
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+    float soft = smoothstep(0.5, 0.04, dist);
+    gl_FragColor = vec4(vec3(0.97, 0.89, 0.71), soft * soft * vAlpha);
+  }
+`;
+
 /**
  * Island nominal radius (~26-30% wider than foliage base `tree.baseRadius`).
  */
@@ -200,6 +244,7 @@ export class SnowIsland {
 
     this._buildSolidSnowDome();
     this._buildMicroSnowSparkles();
+    this._buildMusicBoxRings();
     this._buildIslandGifts();
   }
 
@@ -409,6 +454,120 @@ export class SnowIsland {
     this.group.add(this.microSnowPoints);
   }
 
+  /**
+   * Layer 2 — Music-box rim rings:
+   * - Inner ring (#F7E3B5, opacity 0.35) hugging right outside the rounded island edge
+   * - Outer ring (#F7E3B5, +15% wider, slightly lower, opacity 0.25)
+   * - Both enabled on BLOOM_LAYER at subtle radiance so ONLY a delicate halo blooms
+   * - 26 golden stardust motes drifting slowly along both rings
+   * - Fades out cleanly (opacity -> 0, visible = false) when leaving TREE state
+   */
+  _buildMusicBoxRings() {
+    this.ringsGroup = new THREE.Group();
+
+    const rInner = this.radius * 1.09;         // ~4.45 hugging outside thick rounded snow rim
+    const rOuter = rInner * 1.15;              // exact +15% wider (~5.12)
+    const yInner = SNOW_CONFIG.groundY - 0.16; // -4.06 cleanly around island rim, never intersecting trunk
+    const yOuter = yInner - 0.24;              // -4.30 slightly lower than inner ring
+
+    const ringBaseColor = new THREE.Color(0xf7e3b5).multiplyScalar(0.92);
+
+    this.innerRingBaseOpacity = 0.35;
+    this.outerRingBaseOpacity = 0.25;
+
+    this.innerRingMat = new THREE.MeshBasicMaterial({
+      color: ringBaseColor,
+      transparent: true,
+      opacity: this.innerRingBaseOpacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(rInner, 0.015, 12, 128),
+      this.innerRingMat
+    );
+    this.innerRing.rotation.x = Math.PI * 0.5;
+    this.innerRing.position.y = yInner;
+    this.innerRing.layers.enable(BLOOM_LAYER);
+
+    this.outerRingMat = new THREE.MeshBasicMaterial({
+      color: ringBaseColor,
+      transparent: true,
+      opacity: this.outerRingBaseOpacity,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(rOuter, 0.012, 12, 144),
+      this.outerRingMat
+    );
+    this.outerRing.rotation.x = Math.PI * 0.5;
+    this.outerRing.position.y = yOuter;
+    this.outerRing.layers.enable(BLOOM_LAYER);
+
+    // 26 stardust motes (within 20–30) drifting slowly along both music-box rings
+    const dustCount = 26;
+    const dummyPos = new Float32Array(dustCount * 3);
+    const radii = new Float32Array(dustCount);
+    const baseAngles = new Float32Array(dustCount);
+    const speeds = new Float32Array(dustCount);
+    const yBases = new Float32Array(dustCount);
+    const sizes = new Float32Array(dustCount);
+    const phases = new Float32Array(dustCount);
+
+    for (let i = 0; i < dustCount; i++) {
+      const onInner = i < 14;
+      const baseR = onInner ? rInner : rOuter;
+      const baseY = onInner ? yInner : yOuter;
+      const r = baseR + (Math.random() - 0.5) * 0.14;
+      const ang = (i / (onInner ? 14 : 12)) * Math.PI * 2.0 + Math.random() * 0.35;
+      const y = baseY + (Math.random() - 0.5) * 0.10;
+
+      radii[i] = r;
+      baseAngles[i] = ang;
+      speeds[i] = (onInner ? 0.14 : -0.10) * (0.75 + Math.random() * 0.5);
+      yBases[i] = y;
+      sizes[i] = 2.0 + Math.random() * 1.4;
+      phases[i] = Math.random() * Math.PI * 2.0;
+
+      const i3 = i * 3;
+      dummyPos[i3] = Math.cos(ang) * r;
+      dummyPos[i3 + 1] = y;
+      dummyPos[i3 + 2] = Math.sin(ang) * r;
+    }
+
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dummyPos, 3));
+    dustGeo.setAttribute('aRadius', new THREE.BufferAttribute(radii, 1));
+    dustGeo.setAttribute('aBaseAngle', new THREE.BufferAttribute(baseAngles, 1));
+    dustGeo.setAttribute('aSpeed', new THREE.BufferAttribute(speeds, 1));
+    dustGeo.setAttribute('aYBase', new THREE.BufferAttribute(yBases, 1));
+    dustGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    dustGeo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+
+    this.ringDustMaterial = new THREE.ShaderMaterial({
+      vertexShader: RING_DUST_VERTEX,
+      fragmentShader: RING_DUST_FRAGMENT,
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0.78 },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uReducedMotion: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    this.ringDustPoints = new THREE.Points(dustGeo, this.ringDustMaterial);
+    this.ringDustPoints.frustumCulled = false;
+    this.ringDustPoints.renderOrder = 3;
+    this.ringDustPoints.userData.hideInBloom = true;
+
+    this.ringsGroup.add(this.innerRing, this.outerRing, this.ringDustPoints);
+    this.group.add(this.ringsGroup);
+  }
+
   _buildIslandGifts() {
     this.giftsGroup = new THREE.Group();
     this.giftsGroup.visible = Boolean(snow.gifts);
@@ -524,9 +683,12 @@ export class SnowIsland {
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
     this.microSnowMaterial.uniforms.uPixelRatio.value = pr;
+    this.ringDustMaterial.uniforms.uPixelRatio.value = pr;
   }
 
   update(elapsedTime, snowBlend = 0, explodeProgress = 0, lightBreath = 1.0, reducedMotion = false) {
+    const treeOnly = Math.max(0.0, 1.0 - Math.max(snowBlend, explodeProgress) * 1.25);
+
     this.islandMaterial.uniforms.uSnowBlend.value = snowBlend;
     this.islandMaterial.uniforms.uExplode.value = explodeProgress;
     this.islandMaterial.uniforms.uLightBreath.value = lightBreath;
@@ -534,6 +696,16 @@ export class SnowIsland {
 
     this.microSnowMaterial.uniforms.uTime.value = elapsedTime;
     this.microSnowMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+
+    // Layer 2 rings & stardust strictly visible only in TREE (completely gone in EXPLODE/PHOTO/SNOW)
+    this.ringsGroup.visible = treeOnly > 0.01;
+    if (this.ringsGroup.visible) {
+      this.innerRingMat.opacity = this.innerRingBaseOpacity * treeOnly;
+      this.outerRingMat.opacity = this.outerRingBaseOpacity * treeOnly;
+      this.ringDustMaterial.uniforms.uTime.value = elapsedTime;
+      this.ringDustMaterial.uniforms.uOpacity.value = 0.78 * treeOnly;
+      this.ringDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+    }
 
     this.giftsGroup.visible = Boolean(snow.gifts);
   }
