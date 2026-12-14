@@ -450,10 +450,13 @@ export class SceneManager {
 
   /**
    * Adjusts vertical viewing elevation angle (degrees) when dragging vertically or pressing Up/Down in TREE.
+   * Requires deliberate vertical movement (> 0.8 deg) to interrupt an active auto-switch camera glide
+   * so tiny accidental hand jitter never cancels the smooth transition.
    */
   addTreePitchDeg(deltaDeg) {
     if (!Number.isFinite(deltaDeg)) return;
-    if (Math.abs(deltaDeg) > 1e-4) {
+    if (this._autoSwitchTween) {
+      if (Math.abs(deltaDeg) < 0.8) return;
       this._autoSwitchTween = null;
     }
     this._targetTreePitchDeg = this._clampTreePitchDeg(this._targetTreePitchDeg + deltaDeg);

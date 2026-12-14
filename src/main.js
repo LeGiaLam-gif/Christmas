@@ -52,8 +52,8 @@ class ChristmasExperienceApp {
     this.isTreeHovered = false;
     this.treeHoverBlend = 0;
 
-    // Cumulative rotation tracker in TREE for smooth automatic angle switch after N full turns
-    this.treeTurnAccumRad = 0;
+    // Net signed yaw tracker from initial TREE reference point for smooth automatic angle switch after N full turns
+    this.treeNetYawRad = 0;
     this._lastTreeRotY = 0;
     this._wasInTreeState = true;
     this._hasTriggeredAutoViewSwitch = false;
@@ -341,13 +341,15 @@ class ChristmasExperienceApp {
     const autoSpinMultiplier = this.reducedMotion ? hoverSpinScale * 0.25 : hoverSpinScale;
     this.stateMachine.update(dt, { autoSpinMultiplier });
 
-    // Track completed full 360-deg rotations in TREE and smoothly switch camera view after N turns
+    // Track net signed 360-deg rotations relative to starting reference point in TREE.
+    // Wait until the user releases mouse drag (!isUserRotating) before starting the smooth glide
+    // so tiny vertical hand jitter while dragging NEVER cancels the transition mid-drag!
     const inTreeNow = this.stateMachine.state === APP_STATES.TREE;
     if (inTreeNow) {
       if (this._wasInTreeState) {
-        const deltaYaw = Math.abs(this.stateMachine.rotY - this._lastTreeRotY);
-        if (deltaYaw > 0 && deltaYaw < Math.PI) {
-          this.treeTurnAccumRad += deltaYaw;
+        const deltaYaw = this.stateMachine.rotY - this._lastTreeRotY;
+        if (Math.abs(deltaYaw) < Math.PI) {
+          this.treeNetYawRad += deltaYaw;
         }
       }
       this._lastTreeRotY = this.stateMachine.rotY;
@@ -356,7 +358,8 @@ class ChristmasExperienceApp {
       if (
         !this._hasTriggeredAutoViewSwitch &&
         targetTurns > 0 &&
-        this.treeTurnAccumRad >= targetTurns * Math.PI * 2.0
+        !this.stateMachine.isUserRotating &&
+        Math.abs(this.treeNetYawRad) >= targetTurns * Math.PI * 2.0
       ) {
         this._hasTriggeredAutoViewSwitch = true;
         this.sceneManager.triggerPostSpinViewSwitch();
