@@ -135,7 +135,7 @@ export const TRANSITION_CONFIG = {
  */
 export const treeView = {
   // Tỉ lệ phóng mặc định trên màn TREE (1.0 = vừa khít vùng an toàn 22–82% cho sao + vòng ngoài + bụi đáy; giá trị thử nghiệm cũ: 1.45)
-  defaultZoom: 1.0,
+  defaultZoom: 1.45,
   // Mức thu nhỏ tối đa khi cuộn chuột xuống hoặc chụm 2 ngón (thấy nhiều bầu trời sao & không gian hơn)
   minZoom: 0.65,
   // Mức phóng to tối đa khi cuộn chuột lên hoặc tách 2 ngón (quan sát gần tán lá, quả châu & hộp quà)
