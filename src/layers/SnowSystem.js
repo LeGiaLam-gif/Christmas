@@ -244,6 +244,78 @@ const SNOW_FLAKE_FRAGMENT = /* glsl */ `
   }
 `;
 
+// ============================================================================
+// Section 4 — 15 Large Soft-Edged Foreground Bokeh Snowflakes (opacity 0.25–0.45)
+// Positioned strictly in left/right peripheral corridors in NDC space so they NEVER
+// cover the title, topper star, or bottom hint prompt on any desktop/mobile screen.
+// ============================================================================
+const FOREGROUND_SNOW_VERTEX = /* glsl */ `
+  attribute float aSize;
+  attribute float aAlpha;
+  attribute float aIsCrystal;
+  attribute float aAngle;
+
+  uniform float uPixelRatio;
+  uniform float uViewportScale;
+  uniform float uVisibility;
+
+  varying float vAlpha;
+  varying float vIsCrystal;
+  varying float vAngle;
+
+  void main() {
+    vec2 ndc = position.xy;
+    gl_Position = vec4(ndc, -0.82, 1.0);
+
+    // Softly mask out title zone (top center), topper star zone, and bottom hint zone
+    float titleBox = smoothstep(0.54, 0.72, ndc.y) * (1.0 - smoothstep(0.42, 0.64, abs(ndc.x)));
+    float starBox = smoothstep(0.18, 0.34, ndc.y) * (1.0 - smoothstep(0.58, 0.70, ndc.y)) * (1.0 - smoothstep(0.18, 0.36, abs(ndc.x)));
+    float hintBox = (1.0 - smoothstep(-0.76, -0.60, ndc.y)) * (1.0 - smoothstep(0.38, 0.58, abs(ndc.x)));
+    float safeMask = (1.0 - titleBox) * (1.0 - starBox) * (1.0 - hintBox);
+
+    vAlpha = aAlpha * safeMask * uVisibility;
+    vIsCrystal = aIsCrystal;
+    vAngle = aAngle;
+
+    gl_PointSize = clamp(aSize * uViewportScale, 16.0, 62.0) * uPixelRatio;
+  }
+`;
+
+const FOREGROUND_SNOW_FRAGMENT = /* glsl */ `
+  varying float vAlpha;
+  varying float vIsCrystal;
+  varying float vAngle;
+
+  void main() {
+    if (vAlpha < 0.005) discard;
+    vec2 p = gl_PointCoord - vec2(0.5);
+    float dist = length(p);
+    if (dist > 0.5) discard;
+
+    // Creamy soft-edged lens-bokeh snow puff
+    float bokeh = smoothstep(0.50, 0.10, dist);
+    bokeh = bokeh * bokeh * (0.72 + 0.28 * smoothstep(0.32, 0.0, dist));
+
+    float shape = bokeh;
+    if (vIsCrystal > 0.5) {
+      // Soft out-of-focus 6-arm blurred snowflake crystal silhouette (matching target bokeh flakes)
+      float c = cos(vAngle);
+      float s = sin(vAngle);
+      vec2 rp = mat2(c, -s, s, c) * p;
+      float ang = atan(rp.y, rp.x);
+      // 6-fold blurred radial star spokes + soft inner core
+      float spokes = pow(0.5 + 0.5 * cos(ang * 6.0), 3.0);
+      float armMask = smoothstep(0.49, 0.08, dist) * (0.34 + 0.66 * spokes);
+      float core = smoothstep(0.24, 0.04, dist) * 0.55;
+      float softRing = smoothstep(0.50, 0.16, dist);
+      shape = clamp((armMask + core) * softRing, 0.0, 1.0);
+    }
+
+    vec3 col = vec3(0.76, 0.85, 0.94);
+    gl_FragColor = vec4(col, shape * vAlpha);
+  }
+`;
+
 function computeSurfaceNormal(x, z, out = new THREE.Vector3()) {
   const eps = 0.08;
   const hL = getSnowMoundHeight(x - eps, z);
@@ -267,6 +339,7 @@ export class SnowSystem {
     this._buildSnowMoundMesh();
     this._buildSnowSurfaceParticles();
     this._buildFallingSnow();
+    this._buildForegroundBokehSnow();
     this._applyReducedMotion();
   }
 
@@ -755,10 +828,103 @@ export class SnowSystem {
     this.group.add(this.snowPoints);
   }
 
+  /**
+   * Section 4 — 15 large soft-edged foreground bokeh snowflakes (opacity 0.25–0.45)
+   * drifting slowly close to the camera along the left & right flanks, clear of title/star/hint.
+   */
+  _buildForegroundBokehSnow() {
+    const count = 15;
+    this.fgCount = count;
+
+    // Hand-balanced peripheral starting placements (left & right corridors, clear of center)
+    const seeds = [
+      { x: -0.78, y:  0.46, size: 46, alpha: 0.36, crystal: 1 },
+      { x:  0.76, y:  0.54, size: 50, alpha: 0.34, crystal: 1 },
+      { x: -0.84, y: -0.58, size: 54, alpha: 0.38, crystal: 1 },
+      { x:  0.80, y:  0.12, size: 34, alpha: 0.42, crystal: 0 },
+      { x: -0.72, y:  0.04, size: 28, alpha: 0.30, crystal: 0 },
+      { x:  0.64, y: -0.34, size: 38, alpha: 0.28, crystal: 0 },
+      { x: -0.58, y:  0.28, size: 24, alpha: 0.27, crystal: 0 },
+      { x:  0.86, y: -0.48, size: 42, alpha: 0.35, crystal: 1 },
+      { x: -0.88, y:  0.22, size: 32, alpha: 0.26, crystal: 0 },
+      { x:  0.58, y:  0.34, size: 26, alpha: 0.29, crystal: 0 },
+      { x: -0.66, y: -0.26, size: 36, alpha: 0.33, crystal: 0 },
+      { x:  0.72, y: -0.10, size: 44, alpha: 0.31, crystal: 1 },
+      { x: -0.54, y: -0.50, size: 29, alpha: 0.26, crystal: 0 },
+      { x:  0.90, y:  0.36, size: 35, alpha: 0.37, crystal: 0 },
+      { x: -0.76, y:  0.68, size: 38, alpha: 0.32, crystal: 1 },
+    ];
+
+    const positions = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    const alphas = new Float32Array(count);
+    const crystals = new Float32Array(count);
+    const angles = new Float32Array(count);
+
+    this.fgBaseX = new Float32Array(count);
+    this.fgSpeedY = new Float32Array(count);
+    this.fgSwayAmp = new Float32Array(count);
+    this.fgSwayFreq = new Float32Array(count);
+    this.fgPhase = new Float32Array(count);
+    this.fgRotSpeed = new Float32Array(count);
+
+    for (let i = 0; i < count; i++) {
+      const s = seeds[i];
+      positions[i * 3] = s.x;
+      positions[i * 3 + 1] = s.y;
+      positions[i * 3 + 2] = 0;
+
+      sizes[i] = s.size;
+      alphas[i] = Math.max(0.25, Math.min(0.45, s.alpha));
+      crystals[i] = s.crystal;
+      angles[i] = i * 0.72;
+
+      this.fgBaseX[i] = s.x;
+      this.fgSpeedY[i] = 0.022 + (i % 5) * 0.0055; // slow dreamy drift
+      this.fgSwayAmp[i] = 0.025 + (i % 4) * 0.008;
+      this.fgSwayFreq[i] = 0.28 + (i % 5) * 0.07;
+      this.fgPhase[i] = i * 1.13;
+      this.fgRotSpeed[i] = (i % 2 === 0 ? 1 : -1) * (0.14 + (i % 3) * 0.05);
+    }
+
+    this.fgGeometry = new THREE.BufferGeometry();
+    this.fgGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.fgGeometry.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    this.fgGeometry.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
+    this.fgGeometry.setAttribute('aIsCrystal', new THREE.BufferAttribute(crystals, 1));
+    this.fgGeometry.setAttribute('aAngle', new THREE.BufferAttribute(angles, 1));
+
+    const minDim = Math.min(window.innerWidth, window.innerHeight);
+    this.fgMaterial = new THREE.ShaderMaterial({
+      vertexShader: FOREGROUND_SNOW_VERTEX,
+      fragmentShader: FOREGROUND_SNOW_FRAGMENT,
+      uniforms: {
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+        uViewportScale: { value: Math.max(0.55, Math.min(1.15, minDim / 880)) },
+        uVisibility: { value: 1.0 },
+      },
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    this.fgSnowPoints = new THREE.Points(this.fgGeometry, this.fgMaterial);
+    this.fgSnowPoints.frustumCulled = false;
+    this.fgSnowPoints.renderOrder = 6;
+    this.fgSnowPoints.userData.hideInBloom = true;
+    this.group.add(this.fgSnowPoints);
+  }
+
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
+    const minDim = Math.min(window.innerWidth, window.innerHeight);
     this.groundParticleMaterial.uniforms.uPixelRatio.value = pr;
     this.snowMaterial.uniforms.uPixelRatio.value = pr;
+    if (this.fgMaterial) {
+      this.fgMaterial.uniforms.uPixelRatio.value = pr;
+      this.fgMaterial.uniforms.uViewportScale.value = Math.max(0.55, Math.min(1.15, minDim / 880));
+    }
   }
 
   update(dt, elapsedTime, snowBlend = 0, explodeProgress = 0, treeOffsetX = 0) {
@@ -814,5 +980,34 @@ export class SnowSystem {
     }
 
     posAttr.needsUpdate = true;
+
+    // Update 15 foreground bokeh snowflakes (slow peripheral drift; dims smoothly in PHOTO)
+    if (this.fgGeometry && this.fgMaterial) {
+      const fgVis = Math.max(0.0, 1.0 - explodeProgress * 0.65);
+      this.fgMaterial.uniforms.uVisibility.value = fgVis;
+      this.fgSnowPoints.visible = fgVis > 0.01;
+
+      if (this.fgSnowPoints.visible) {
+        const fgSpeed = this.reducedMotion ? 0.22 : 1.0;
+        const fgPos = this.fgGeometry.getAttribute('position');
+        const fgAng = this.fgGeometry.getAttribute('aAngle');
+        const pArr = fgPos.array;
+        const aArr = fgAng.array;
+
+        for (let i = 0; i < this.fgCount; i++) {
+          const i3 = i * 3;
+          let y = pArr[i3 + 1] - this.fgSpeedY[i] * fgSpeed * dt;
+          if (y < -1.08) {
+            y = 1.08;
+          }
+          const sway = Math.sin(elapsedTime * this.fgSwayFreq[i] + this.fgPhase[i]) * this.fgSwayAmp[i];
+          pArr[i3] = this.fgBaseX[i] + sway;
+          pArr[i3 + 1] = y;
+          aArr[i] += this.fgRotSpeed[i] * fgSpeed * dt;
+        }
+        fgPos.needsUpdate = true;
+        fgAng.needsUpdate = true;
+      }
+    }
   }
 }
