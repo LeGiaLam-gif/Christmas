@@ -277,7 +277,7 @@ const FOREGROUND_SNOW_VERTEX = /* glsl */ `
     vIsCrystal = aIsCrystal;
     vAngle = aAngle;
 
-    gl_PointSize = clamp(aSize * uViewportScale, 16.0, 62.0) * uPixelRatio;
+    gl_PointSize = clamp(aSize * 1.22 * uViewportScale, 20.0, 78.0) * uPixelRatio;
   }
 `;
 
@@ -292,23 +292,26 @@ const FOREGROUND_SNOW_FRAGMENT = /* glsl */ `
     float dist = length(p);
     if (dist > 0.5) discard;
 
-    // Creamy soft-edged lens-bokeh snow puff
-    float bokeh = smoothstep(0.50, 0.10, dist);
-    bokeh = bokeh * bokeh * (0.72 + 0.28 * smoothstep(0.32, 0.0, dist));
+    // Creamy, dreamy out-of-focus DSLR lens-bokeh Gaussian blur (zero sharp core or drawn edges)
+    float edgeFade = smoothstep(0.50, 0.03, dist);
+    float gaussWide = exp(-dist * dist * 8.2) * edgeFade;
+    float discSoft = smoothstep(0.49, 0.14, dist) * edgeFade;
+    float shape = clamp(gaussWide * 0.78 + discSoft * 0.22, 0.0, 1.0);
 
-    float shape = bokeh;
     if (vIsCrystal > 0.5) {
-      // Soft out-of-focus 6-arm blurred snowflake crystal silhouette (matching target bokeh flakes)
+      // Heavy optical defocus of a 6-arm snowflake: pillowy, blurred cloud with only a dreamy 6-lobe hint
       float c = cos(vAngle);
       float s = sin(vAngle);
       vec2 rp = mat2(c, -s, s, c) * p;
       float ang = atan(rp.y, rp.x);
-      // 6-fold blurred radial star spokes + soft inner core
-      float spokes = pow(0.5 + 0.5 * cos(ang * 6.0), 3.0);
-      float armMask = smoothstep(0.49, 0.08, dist) * (0.34 + 0.66 * spokes);
-      float core = smoothstep(0.24, 0.04, dist) * 0.55;
-      float softRing = smoothstep(0.50, 0.16, dist);
-      shape = clamp((armMask + core) * softRing, 0.0, 1.0);
+
+      // Gentle rounded bokeh lobes (low exponent 1.15 -> soft cloudy defocus, zero crisp star blades)
+      float softLobes = pow(0.5 + 0.5 * cos(ang * 6.0), 1.15);
+      // Modulate softly only in the mid-halo ring so center and outer edge dissolve smoothly
+      float lobeBand = smoothstep(0.05, 0.22, dist) * smoothstep(0.49, 0.16, dist);
+      float blurredCore = gaussWide * (0.76 + 0.26 * softLobes * lobeBand);
+      float mistScatter = exp(-dist * dist * 4.8) * edgeFade * (0.30 + 0.12 * softLobes);
+      shape = clamp(blurredCore * 0.74 + mistScatter * 0.42, 0.0, 1.0);
     }
 
     vec3 col = vec3(0.76, 0.85, 0.94);
@@ -838,21 +841,21 @@ export class SnowSystem {
 
     // Hand-balanced peripheral starting placements (left & right corridors, clear of center)
     const seeds = [
-      { x: -0.78, y:  0.46, size: 46, alpha: 0.36, crystal: 1 },
-      { x:  0.76, y:  0.54, size: 50, alpha: 0.34, crystal: 1 },
-      { x: -0.84, y: -0.58, size: 54, alpha: 0.38, crystal: 1 },
-      { x:  0.80, y:  0.12, size: 34, alpha: 0.42, crystal: 0 },
-      { x: -0.72, y:  0.04, size: 28, alpha: 0.30, crystal: 0 },
-      { x:  0.64, y: -0.34, size: 38, alpha: 0.28, crystal: 0 },
-      { x: -0.58, y:  0.28, size: 24, alpha: 0.27, crystal: 0 },
-      { x:  0.86, y: -0.48, size: 42, alpha: 0.35, crystal: 1 },
-      { x: -0.88, y:  0.22, size: 32, alpha: 0.26, crystal: 0 },
-      { x:  0.58, y:  0.34, size: 26, alpha: 0.29, crystal: 0 },
-      { x: -0.66, y: -0.26, size: 36, alpha: 0.33, crystal: 0 },
-      { x:  0.72, y: -0.10, size: 44, alpha: 0.31, crystal: 1 },
-      { x: -0.54, y: -0.50, size: 29, alpha: 0.26, crystal: 0 },
-      { x:  0.90, y:  0.36, size: 35, alpha: 0.37, crystal: 0 },
-      { x: -0.76, y:  0.68, size: 38, alpha: 0.32, crystal: 1 },
+      { x: -0.78, y:  0.46, size: 46, alpha: 0.30, crystal: 1 },
+      { x:  0.76, y:  0.54, size: 50, alpha: 0.29, crystal: 1 },
+      { x: -0.84, y: -0.58, size: 54, alpha: 0.32, crystal: 1 },
+      { x:  0.80, y:  0.12, size: 34, alpha: 0.36, crystal: 0 },
+      { x: -0.72, y:  0.04, size: 28, alpha: 0.28, crystal: 0 },
+      { x:  0.64, y: -0.34, size: 38, alpha: 0.26, crystal: 0 },
+      { x: -0.58, y:  0.28, size: 24, alpha: 0.26, crystal: 0 },
+      { x:  0.86, y: -0.48, size: 42, alpha: 0.29, crystal: 1 },
+      { x: -0.88, y:  0.22, size: 32, alpha: 0.25, crystal: 0 },
+      { x:  0.58, y:  0.34, size: 26, alpha: 0.27, crystal: 0 },
+      { x: -0.66, y: -0.26, size: 36, alpha: 0.30, crystal: 0 },
+      { x:  0.72, y: -0.10, size: 44, alpha: 0.28, crystal: 1 },
+      { x: -0.54, y: -0.50, size: 29, alpha: 0.25, crystal: 0 },
+      { x:  0.90, y:  0.36, size: 35, alpha: 0.33, crystal: 0 },
+      { x: -0.76, y:  0.68, size: 38, alpha: 0.27, crystal: 1 },
     ];
 
     const positions = new Float32Array(count * 3);

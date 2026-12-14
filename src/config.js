@@ -261,8 +261,10 @@ export const snow = {
   sparkleCount: 150,
   // Chiều cao đèn ảo trên trục cây so với tâm mặt đảo (tính theo bội số bán kính tán R; mặc định 0.55R)
   lightHeight: 0.3,
-  // Tầm lan của ánh vàng ấm #ffe2b0 từ gốc cây ra ngoài (tính theo bội số R; hết ấm ở 1.3R)
-  lightRange: 1.3,
+  // Tầm lan của ánh vàng ấm #FFBE76 từ gốc cây phủ quanh cụm hộp quà (tính theo bội số R; viền ngoài vẫn giữ xanh lạnh)
+  lightRange: 1.46,
+  // Cường độ ánh vàng ấm #FFBE76 hắt xuống mặt tuyết trung tâm & vùng hộp quà (1.0 = chuẩn; 0 = tắt ánh ấm)
+  warmGlow: 1.0,
   // Hệ số độ cao gợn sóng mặt tuyết (đã giảm 50% từ 1.0 -> 0.5 để mặt tuyết thoải mượt, không có hố sâu)
   bumpHeight: 1.0,
   // Độ đậm bóng đổ mềm từ 16 bước dò gò tuyết (đã giảm 50% từ 0.85 -> 0.425, bóng xanh dịu #7f9bc8)

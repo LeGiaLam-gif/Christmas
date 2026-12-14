@@ -310,8 +310,10 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
   uniform int uGiftCount;
 
   uniform vec3 uWarmLitColor;   // #ffe2b0
-  uniform vec3 uCoolLitColor;   // #b9cdec
-  uniform vec3 uShadowColor;    // #3c5585
+  uniform vec3 uWarmAmberColor; // #ffbe76 warm candlelight amber bounce
+  uniform float uWarmGlow;      // configurable warm pool strength (snow.warmGlow)
+  uniform vec3 uCoolLitColor;   // #b2c9ed
+  uniform vec3 uShadowColor;    // #7f9bc8
   uniform vec3 uRimColor;       // #9fc4ff
   uniform vec3 uUnderRockColor; // #2c4268
 
@@ -471,20 +473,30 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
 
     float litFactor = diff * shadowVis * trunkShadow * giftShadow * foliageDapple;
 
-    // 6. Warm-to-cool snow color palette:
-    //    Near trunk lit: #ffe2b0 -> Far lit: #b9cdec (smooth even golden falloff to 1.3R)
-    //    Unlit & shadow: #7f9bc8 (airy winter powder-blue, never harsh dark blotches)
-    float warmRange = max(0.2, uLightRange) * uR;
-    float warmT = 1.0 - smoothstep(0.04 * uR, warmRange, radialDist);
-    warmT = pow(warmT, 1.05);
-    vec3 warmCol = uWarmLitColor * (0.96 + 0.12 * uLightBreath);
-    vec3 litColor = mix(uCoolLitColor * 1.02, warmCol * 1.08, warmT);
+    // 6. Warm-to-cool snow color palette (ACES-calibrated so #FFBE76 stays rich honey-gold, never whitewashed!):
+    //    Center & gift cluster (r <= 1.25R): rich warm #FFBE76 candlelight amber
+    //    Outer snow apron (r >= 1.36R): crisp cool winter ice-blue (#a8c4ec / #7492c4)
+    float warmRange = max(0.30, uLightRange) * uR;
+    float edgeCut = 1.0 - smoothstep(warmRange * 0.78, warmRange * 1.04, radialDist);
+    float warmCore = exp(-(radialDist * radialDist) / ((0.78 * uR) * (0.78 * uR)));
+    float warmSpread = exp(-(radialDist * radialDist) / ((1.22 * uR) * (1.22 * uR))) * edgeCut;
+    float warmStrength = clamp((warmCore * 0.56 + warmSpread * 0.68) * uWarmGlow, 0.0, 1.0) * topWeight;
 
-    // Rolled snow overhang transitions gracefully through #7f9bc8 into deeper twilight blue under the lip
+    // Keep linear intensity ~0.88-0.96 so ACESFilmic preserves rich #FFBE76 golden saturation instead of desaturating to white
+    vec3 richWarm = mix(uWarmLitColor * 0.90, uWarmAmberColor * 0.98, 0.86);
+    vec3 warmCol = richWarm * (0.94 + 0.12 * uLightBreath);
+    vec3 litColor = mix(uCoolLitColor * 0.96, warmCol, warmStrength);
+
+    // Warm candlelight bounce tints nearby shadows around trunk & gifts amber-warm while outer rim stays crisp cool blue
     vec3 shadowBase = mix(uShadowColor, uShadowColor * 0.72, smoothstep(0.28, 1.0, lipFrac));
+    shadowBase = mix(shadowBase, uWarmAmberColor * 0.42, warmStrength * 0.62 * topWeight);
     shadowBase = mix(shadowBase, uUnderRockColor, tuckFrac * 0.85);
 
     vec3 surfaceCol = mix(shadowBase, litColor, litFactor);
+
+    // Subtle rich #FFBE76 hearth-glow pool beneath trunk & gifts (respects trunk & gift contact shadows!)
+    float spillPool = (warmCore * 0.11 + warmSpread * 0.065) * uWarmGlow * topWeight;
+    surfaceCol += uWarmAmberColor * spillPool * trunkShadow * giftShadow * (0.94 + 0.10 * uLightBreath);
 
     // 7. Gentle wave-trough shading (subtle cool tint, zero dark craters)
     float cavityAO = hmCenter.b * topWeight * min(1.0, uBumpHeight);
@@ -499,7 +511,7 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     float sparkleMask = 1.0 - smoothstep(1.05, 1.35, vSurfaceT);
     if (sparkleMask > 0.01) {
       float microGlint = evalMicroSparkle(P.xz, V, litFactor);
-      vec3 glintTint = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.94, 0.80), warmT);
+      vec3 glintTint = mix(vec3(0.90, 0.96, 1.0), vec3(1.0, 0.88, 0.66), warmStrength);
       surfaceCol += glintTint * microGlint * sparkleMask * 0.72;
     }
 
@@ -1201,8 +1213,10 @@ export class SnowIsland {
         uGiftCount: { value: 0 },
 
         uWarmLitColor: { value: new THREE.Color(0xffe2b0) },
-        uCoolLitColor: { value: new THREE.Color(0xb9cdec) },
-        uShadowColor: { value: new THREE.Color(0x7f9bc8) },
+        uWarmAmberColor: { value: new THREE.Color(0xffbe76) },
+        uWarmGlow: { value: snow.warmGlow ?? 1.0 },
+        uCoolLitColor: { value: new THREE.Color(0xa9c5ec) },
+        uShadowColor: { value: new THREE.Color(0x7492c4) },
         uRimColor: { value: new THREE.Color(0x9fc4ff) },
         uUnderRockColor: { value: new THREE.Color(0x2c4268) },
       },
@@ -1951,9 +1965,9 @@ export class SnowIsland {
 
     const mergedBoxMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      emissive: 0x4d3d24,
-      emissiveIntensity: 0.36,
-      roughness: 0.48,
+      emissive: 0x7a4f22,
+      emissiveIntensity: 0.42,
+      roughness: 0.46,
       metalness: 0.12,
     });
     this.giftBoxesMesh = new THREE.Mesh(mergedBoxGeo, mergedBoxMat);
@@ -1965,10 +1979,10 @@ export class SnowIsland {
 
     const mergedRibbonMat = new THREE.MeshStandardMaterial({
       color: 0xe9be56,
-      emissive: 0x5c4214,
-      emissiveIntensity: 0.42,
+      emissive: 0x8a581c,
+      emissiveIntensity: 0.48,
       metalness: 0.36,
-      roughness: 0.30,
+      roughness: 0.28,
     });
     this.giftRibbonsMesh = new THREE.Mesh(mergedRibbonGeo, mergedRibbonMat);
     this.giftsGroup.add(this.giftRibbonsMesh);
@@ -2079,7 +2093,8 @@ export class SnowIsland {
 
     const u = this.snowCapMaterial.uniforms;
     u.uLightPos.value.y = CENTER_PEAK_Y + (snow.lightHeight ?? 0.55) * R;
-    u.uLightRange.value = snow.lightRange ?? 1.3;
+    u.uLightRange.value = snow.lightRange ?? 1.46;
+    u.uWarmGlow.value = snow.warmGlow ?? 1.0;
     u.uBumpHeight.value = snow.bumpHeight ?? 1.0;
     u.uShadowStrength.value = snow.shadowStrength ?? 0.85;
     u.uContrast.value = snow.contrast ?? 1.0;
