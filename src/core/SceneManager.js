@@ -187,9 +187,13 @@ export class SceneManager {
     this._curLookAt = new THREE.Vector3();
     this._lastTreeWeight = 1.0;
 
-    // Interactive zoom state strictly for UI 1 (TREE)
+    // Interactive zoom & vertical orbit pitch state strictly for UI 1 (TREE)
     this._targetTreeZoom = this._clampTreeZoom(treeView.defaultZoom);
     this._currentTreeZoom = this._targetTreeZoom;
+    this._targetTreePitchDeg = treeView.cameraPitchDeg;
+    this._currentTreePitchDeg = treeView.cameraPitchDeg;
+    this._targetHoverPitchDeg = 0;
+    this._currentHoverPitchDeg = 0;
 
     // 360-deg rotation-invariant envelope rings extracted from islandGroup geometries
     this._treeEnvelopeRings = [];
@@ -415,6 +419,12 @@ export class SceneManager {
     return Math.max(treeView.minZoom, Math.min(treeView.maxZoom, zoom));
   }
 
+  _clampTreePitchDeg(deg) {
+    const minP = typeof treeView.minPitchDeg === 'number' ? treeView.minPitchDeg : -28;
+    const maxP = typeof treeView.maxPitchDeg === 'number' ? treeView.maxPitchDeg : 58;
+    return Math.max(minP, Math.min(maxP, deg));
+  }
+
   /**
    * Scales target zoom smoothly for UI 1 (TREE) from wheel scroll, pinch-to-zoom, or +/- keys.
    */
@@ -424,14 +434,41 @@ export class SceneManager {
   }
 
   /**
-   * Resets UI 1 (TREE) zoom smoothly back to `treeView.defaultZoom`.
+   * Adjusts vertical viewing elevation angle (degrees) when dragging vertically or pressing Up/Down in TREE.
+   */
+  addTreePitchDeg(deltaDeg) {
+    if (!Number.isFinite(deltaDeg)) return;
+    this._targetTreePitchDeg = this._clampTreePitchDeg(this._targetTreePitchDeg + deltaDeg);
+  }
+
+  /**
+   * Sets subtle vertical mouse-hover parallax elevation offset (degrees) in TREE.
+   */
+  setTreeHoverPitchDeg(offsetDeg) {
+    if (!Number.isFinite(offsetDeg)) return;
+    const limit = Math.abs(treeView.hoverPitchDeg || 0);
+    this._targetHoverPitchDeg = Math.max(-limit, Math.min(limit, offsetDeg));
+  }
+
+  /**
+   * Resets UI 1 (TREE) zoom & vertical pitch smoothly back to default config values.
    */
   resetTreeZoom() {
     this._targetTreeZoom = this._clampTreeZoom(treeView.defaultZoom);
+    this._targetTreePitchDeg = this._clampTreePitchDeg(treeView.cameraPitchDeg);
+    this._targetHoverPitchDeg = 0;
   }
 
   getTreeZoom() {
     return this._currentTreeZoom;
+  }
+
+  /**
+   * Returns the current live TREE camera elevation angle in radians (used to align topper star cleanly).
+   */
+  getTreePitchRad() {
+    const deg = this._clampTreePitchDeg(this._currentTreePitchDeg + this._currentHoverPitchDeg);
+    return (deg * Math.PI) / 180;
   }
 
   /**
@@ -544,26 +581,43 @@ export class SceneManager {
   }
 
   /**
-   * Blends smoothly between auto-framed (and user-zoomed) TREE camera (treeWeight = 1)
+   * Blends smoothly between auto-framed (and user-zoomed / vertically orbited) TREE camera (treeWeight = 1)
    * and untouched legacy camera for EXPLODE, PHOTO, and SNOW (treeWeight = 0).
    */
-  applyCameraForState(treeWeight, dt = 0) {
+  applyCameraForState(treeWeight, dt = 0, reducedMotion = false) {
     const w = Math.max(0, Math.min(1, treeWeight));
     this._lastTreeWeight = w;
 
-    // Frame-rate independent smooth damping for interactive TREE zoom
+    // Frame-rate independent smooth damping for interactive TREE zoom & vertical elevation orbit
+    const hoverTarget = reducedMotion ? 0 : this._targetHoverPitchDeg;
     if (dt > 0) {
-      const smooth = 1.0 - Math.exp(-treeView.zoomSmoothness * dt);
-      this._currentTreeZoom += (this._targetTreeZoom - this._currentTreeZoom) * smooth;
+      const smoothZoom = 1.0 - Math.exp(-treeView.zoomSmoothness * dt);
+      this._currentTreeZoom += (this._targetTreeZoom - this._currentTreeZoom) * smoothZoom;
+
+      const pitchSpeed = treeView.pitchSmoothness || 6.5;
+      const smoothPitch = 1.0 - Math.exp(-pitchSpeed * dt);
+      this._currentTreePitchDeg += (this._targetTreePitchDeg - this._currentTreePitchDeg) * smoothPitch;
+      this._currentHoverPitchDeg += (hoverTarget - this._currentHoverPitchDeg) * smoothPitch;
     } else {
       this._currentTreeZoom = this._targetTreeZoom;
+      this._currentTreePitchDeg = this._targetTreePitchDeg;
+      this._currentHoverPitchDeg = hoverTarget;
     }
 
-    // Apply zoom smoothly along the TREE viewing ray (larger zoom = closer camera = bigger tree)
-    this._tempOffset
-      .subVectors(this._treePose.pos, this._treePose.lookAt)
-      .divideScalar(Math.max(0.25, this._currentTreeZoom));
-    this._zoomedTreePos.copy(this._treePose.lookAt).add(this._tempOffset);
+    // Orbit smoothly along a spherical vertical arc around _treePose.lookAt (zero gimbal lock!)
+    // At default pitch (cameraPitchDeg) & zoom (1.0), reproduces _treePose.pos identically.
+    const baseDist = this._tempOffset.subVectors(this._treePose.pos, this._treePose.lookAt).length();
+    const orbitDist = baseDist / Math.max(0.25, this._currentTreeZoom);
+    const effectivePitchDeg = this._clampTreePitchDeg(
+      this._currentTreePitchDeg + this._currentHoverPitchDeg
+    );
+    const pitchRad = (effectivePitchDeg * Math.PI) / 180;
+
+    this._zoomedTreePos.set(
+      this._treePose.lookAt.x,
+      this._treePose.lookAt.y + orbitDist * Math.sin(pitchRad),
+      this._treePose.lookAt.z + orbitDist * Math.cos(pitchRad)
+    );
 
     this._curCamPos.lerpVectors(this._legacyPose.pos, this._zoomedTreePos, w);
     this._curLookAt.lerpVectors(this._legacyPose.lookAt, this._treePose.lookAt, w);

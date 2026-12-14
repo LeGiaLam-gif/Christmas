@@ -883,7 +883,15 @@ export class ChristmasTree {
     this.trunkMaterial.uniforms.uPixelRatio.value = pr;
   }
 
-  update(elapsedTime, morph, worldRotY = 0, lightBreath = 1.0, ribbonHoverBoost = 1.0, reducedMotion = false) {
+  update(
+    elapsedTime,
+    morph,
+    worldRotY = 0,
+    lightBreath = 1.0,
+    ribbonHoverBoost = 1.0,
+    reducedMotion = false,
+    camPitchRad = 0
+  ) {
     const animTime = reducedMotion ? elapsedTime * 0.2 : elapsedTime;
 
     this.foliageMaterial.uniforms.uMorph.value = morph;
@@ -912,8 +920,10 @@ export class ChristmasTree {
       this.topperBaseY + morph * 1.5 + bobStar,
       -morph * 0.8
     );
-    // Counter-rotate around Y so the 8-pointed star & 4 slender rays always face forward cleanly
-    this.topperGroup.rotation.y = -worldRotY;
+    // Counter-rotate around Y and tilt X to match camera elevation so the 8-pointed star & 4 rays
+    // always face the viewer cleanly from steep top-down and bottom-up views
+    this.topperGroup.rotation.order = 'YXZ';
+    this.topperGroup.rotation.set(-camPitchRad * 0.85, -worldRotY, 0);
 
     this._updateInstancedGroup(this.redBaubles, this.redBaubleData, morph, animTime);
     this._updateInstancedGroup(this.goldBaubles, this.goldBaubleData, morph, animTime);

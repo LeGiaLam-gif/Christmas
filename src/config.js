@@ -152,8 +152,18 @@ export const treeView = {
   safeBottomPct: 0.86,
   // Lề ngang an toàn mỗi bên trái/phải (0.05 = chừa tối thiểu 5% mỗi mép)
   safeSidePct: 0.05,
-  // Góc nhìn chúc xuống của camera (12–18 độ để thấy rõ mặt đảo, gò tuyết, quà và 2 vòng sáng)
+  // Góc nhìn chúc xuống mặc định của camera (12–18 độ để thấy rõ mặt đảo, gò tuyết, quà và 2 vòng sáng)
   cameraPitchDeg: 15.0,
+  // Góc ngước nhìn thấp nhất khi kéo chuột lên (độ âm = nhìn từ dưới đáy đảo & bụi đáy nhìn lên cây)
+  minPitchDeg: -28.0,
+  // Góc nhìn chúc cao nhất khi kéo chuột xuống (độ dương = nhìn từ trên cao xuống mặt tuyết & vòng sáng)
+  maxPitchDeg: 58.0,
+  // Độ nhạy đổi góc cao độ khi kéo chuột / ngón tay theo chiều dọc (độ trên mỗi pixel kéo)
+  dragPitchSensitivity: 0.24,
+  // Góc nghiêng lên/xuống mượt khi chỉ di chuyển chuột trên màn hình mà chưa bấm kéo (đặt 0 để tắt)
+  hoverPitchDeg: 9.0,
+  // Độ mượt khi camera nội suy góc nhìn lên/xuống (5–9 là êm dịu)
+  pitchSmoothness: 6.5,
   // Góc mở ống kính dọc FOV (độ; tăng = không gian có chiều sâu rộng hơn, giảm = cảm giác gần hơn)
   fov: 44,
 };
@@ -242,13 +252,13 @@ export const snow = {
   // Số lượng điểm lấp lánh nhỏ sáng tắt chậm lệch pha trên mặt đảo tuyết
   sparkleCount: 150,
   // Chiều cao đèn ảo trên trục cây so với tâm mặt đảo (tính theo bội số bán kính tán R; mặc định 0.55R)
-  lightHeight: 0.55,
+  lightHeight: 0.3,
   // Tầm lan của ánh vàng ấm #ffe2b0 từ gốc cây ra ngoài (tính theo bội số R; hết ấm ở 1.3R)
   lightRange: 1.3,
   // Hệ số độ cao gợn sóng mặt tuyết (đã giảm 50% từ 1.0 -> 0.5 để mặt tuyết thoải mượt, không có hố sâu)
-  bumpHeight: 0.5,
+  bumpHeight: 1.0,
   // Độ đậm bóng đổ mềm từ 16 bước dò gò tuyết (đã giảm 50% từ 0.85 -> 0.425, bóng xanh dịu #7f9bc8)
-  shadowStrength: 0.425,
+  shadowStrength: 1.0,
   // Độ tương phản sáng/tối quanh ngưỡng smoothstep(0.05, 0.6) (1.0 = chuẩn; >1 gắt hơn; <1 dịu hơn)
   contrast: 1.0,
   // Cường độ các điểm tuyết lấp lánh nhỏ (sáng mạnh ở mặt được chiếu, gần tắt trong bóng)

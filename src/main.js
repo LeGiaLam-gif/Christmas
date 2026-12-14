@@ -340,7 +340,7 @@ class ChristmasExperienceApp {
       0.0,
       1.0 - Math.max(this.stateMachine.progress, this.stateMachine.snowBlend)
     );
-    this.sceneManager.applyCameraForState(treeCamWeight, dt);
+    this.sceneManager.applyCameraForState(treeCamWeight, dt, this.reducedMotion);
 
     // 3. Radial Night Space & Cluster Transforms
     this.sceneManager.updateAtmosphere(
@@ -375,6 +375,8 @@ class ChristmasExperienceApp {
 
     const ribbonHoverBoost = 1.0 + 0.15 * this.treeHoverBlend;
 
+    const camPitchRad = this.sceneManager.getTreePitchRad() * treeCamWeight;
+
     this.starfield.update(this.elapsedTime);
     this.christmasTree.update(
       this.elapsedTime,
@@ -382,7 +384,8 @@ class ChristmasExperienceApp {
       this.stateMachine.rotY,
       lightBreath,
       ribbonHoverBoost,
-      this.reducedMotion
+      this.reducedMotion,
+      camPitchRad
     );
     this.snowIsland.update(
       this.elapsedTime,

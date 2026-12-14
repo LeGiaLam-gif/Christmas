@@ -85,6 +85,9 @@ export class InputFallback {
 
   _handlePointerLeave() {
     this._setTreeHovered(false);
+    if (this.sceneManager) {
+      this.sceneManager.setTreeHoverPitchDeg(0);
+    }
   }
 
   _getPinchDistance() {
@@ -138,6 +141,16 @@ export class InputFallback {
           this.sceneManager.resetTreeZoom();
         }
         break;
+      case 'ArrowUp':
+        if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
+          this.sceneManager.addTreePitchDeg(5.0);
+        }
+        break;
+      case 'ArrowDown':
+        if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
+          this.sceneManager.addTreePitchDeg(-5.0);
+        }
+        break;
       case 'h':
       case 'H':
         if (this.onToggleTree) {
@@ -172,21 +185,28 @@ export class InputFallback {
   }
 
   _handlePointerMove(e) {
-    // Desktop mouse hover over the tree in TREE state (strictly skipped on touchscreens)
+    // Desktop mouse hover over the tree & gentle vertical look parallax in TREE state (strictly skipped on touchscreens)
     if (!this._activePointers.has(e.pointerId)) {
       if (
         e.pointerType === 'mouse' &&
         !this._isTouchDevice() &&
         this.stateMachine.state === APP_STATES.TREE &&
-        this.treeHitTarget &&
         e.target === this.canvas
       ) {
         const rect = this.canvas.getBoundingClientRect();
         this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-        this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-        const hits = this.raycaster.intersectObject(this.treeHitTarget, false);
-        this._setTreeHovered(hits.length > 0);
+
+        if (this.sceneManager && treeView.hoverPitchDeg) {
+          // Moving mouse UP raises camera slightly to peek down at snow; moving DOWN peeks up toward underside
+          this.sceneManager.setTreeHoverPitchDeg(this.pointerNDC.y * treeView.hoverPitchDeg);
+        }
+
+        if (this.treeHitTarget) {
+          this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+          const hits = this.raycaster.intersectObject(this.treeHitTarget, false);
+          this._setTreeHovered(hits.length > 0);
+        }
       } else {
         this._setTreeHovered(false);
       }
@@ -223,11 +243,18 @@ export class InputFallback {
 
     if (this.stateMachine.state !== APP_STATES.PHOTO) {
       const nextRotY = this.stateMachine.targetRotY + dx * 0.0075;
-      const nextRotX =
-        this.stateMachine.state === APP_STATES.EXPLODE
-          ? this.stateMachine.targetRotX + dy * 0.0045
-          : 0;
-      this.stateMachine.setPanTarget(nextRotY, nextRotX);
+      if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
+        // Dragging vertically orbits the camera smoothly up (top-down) and down (underneath view)
+        const pitchSens = treeView.dragPitchSensitivity ?? 0.24;
+        this.sceneManager.addTreePitchDeg(dy * pitchSens);
+        this.stateMachine.setPanTarget(nextRotY, 0);
+      } else {
+        const nextRotX =
+          this.stateMachine.state === APP_STATES.EXPLODE
+            ? this.stateMachine.targetRotX + dy * 0.0045
+            : 0;
+        this.stateMachine.setPanTarget(nextRotY, nextRotX);
+      }
     }
   }
 
