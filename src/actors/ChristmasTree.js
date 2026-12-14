@@ -101,6 +101,7 @@ const RIBBON_VERTEX_SHADER = /* glsl */ `
 const RIBBON_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uColor;
   uniform float uTime;
+  uniform float uHoverBoost;
 
   varying float vAlong;
   varying float vMorph;
@@ -108,7 +109,62 @@ const RIBBON_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     float shimmer = 0.94 + 0.12 * sin(vAlong * 26.0 - uTime * 2.2);
     float alpha = mix(0.96, 0.52, vMorph);
-    gl_FragColor = vec4(uColor * (1.18 * shimmer), alpha);
+    gl_FragColor = vec4(uColor * (1.18 * shimmer * uHoverBoost), alpha);
+  }
+`;
+
+// Soft golden radial halo behind the 8-pointed topper star
+const STAR_HALO_VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const STAR_HALO_FRAGMENT = /* glsl */ `
+  uniform float uOpacity;
+  uniform float uBreath;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r2 = dot(p, p);
+    if (r2 > 1.0) discard;
+
+    float innerGlow = exp(-r2 * 6.5);
+    float outerAura = exp(-r2 * 2.2) * 0.42;
+    float edgeFade = smoothstep(1.0, 0.35, r2);
+    float intensity = (innerGlow + outerAura) * edgeFade * uBreath;
+
+    vec3 coreCol = vec3(1.0, 0.95, 0.80);
+    vec3 auraCol = vec3(1.0, 0.82, 0.46);
+    vec3 col = mix(auraCol, coreCol, innerGlow);
+
+    gl_FragColor = vec4(col * intensity * 0.82, clamp(intensity, 0.0, 1.0) * uOpacity);
+  }
+`;
+
+// 4 slender tapered starburst rays radiating vertically & horizontally from the 8-pointed star
+const STAR_RAYS_FRAGMENT = /* glsl */ `
+  uniform float uOpacity;
+  uniform float uBreath;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float ax = abs(p.x);
+    float ay = abs(p.y);
+    float r = length(p);
+    if (r > 1.0) discard;
+
+    // 4 razor-slender tapered rays (+Y, -Y, +X, -X)
+    float vRay = exp(-ax * 38.0) * pow(max(0.0, 1.0 - ay), 2.15);
+    float hRay = exp(-ay * 38.0) * pow(max(0.0, 1.0 - ax), 2.35) * 0.88;
+    float rays = max(vRay, hRay) * smoothstep(1.0, 0.15, r);
+
+    vec3 rayCol = vec3(1.0, 0.92, 0.70);
+    gl_FragColor = vec4(rayCol * (0.95 * uBreath), rays * uOpacity * 0.92);
   }
 `;
 
@@ -669,6 +725,7 @@ export class ChristmasTree {
         uColor: { value: new THREE.Color(COLORS.ribbonGold) },
         uMorph: { value: 0 },
         uTime: { value: 0 },
+        uHoverBoost: { value: 1.0 },
       },
       transparent: true,
       depthWrite: true,
@@ -681,38 +738,116 @@ export class ChristmasTree {
     this.group.add(this.ribbonMesh);
   }
 
+  /**
+   * Section 5 — Golden 8-pointed faceted Bethlehem star + soft warm radial halo + 4 slender light rays.
+   */
   _buildTopperStarAndHalo() {
     this.topperGroup = new THREE.Group();
-    this.topperBaseY = tree.topY + 0.28;
+    this.topperBaseY = tree.topY + 0.30;
     this.topperGroup.position.set(0, this.topperBaseY, 0);
 
-    this._starBaseColor = new THREE.Color(COLORS.starPaleGold).multiplyScalar(1.32);
+    // 1. 3D Faceted 8-pointed star (4 long cardinal points + 4 medium diagonal points + raised front/back apex)
+    const pointsCount = 8;
+    const perimeterSteps = pointsCount * 2; // 16 alternating tips & valleys
+    const rMajor = 0.44;
+    const rMinor = 0.27;
+    const rInner = 0.088;
+    const apexZ = 0.075;
+
+    const positions = [];
+    const colors = [];
+    const indices = [];
+
+    const cCore = new THREE.Color(0xfffef2);
+    const cMid = new THREE.Color(0xffe7a0);
+    const cTip = new THREE.Color(0xffcd62);
+
+    // Center front (idx 0) and center back (idx 1)
+    positions.push(0, 0, apexZ, 0, 0, -apexZ);
+    colors.push(cCore.r, cCore.g, cCore.b, cCore.r, cCore.g, cCore.b);
+
+    for (let i = 0; i < perimeterSteps; i++) {
+      // Start at +Y (PI/2) so 4 major points align vertically & horizontally
+      const ang = Math.PI * 0.5 + (i / perimeterSteps) * Math.PI * 2.0;
+      let r = rInner;
+      let col = cMid;
+      if (i % 4 === 0) {
+        r = rMajor;
+        col = cTip;
+      } else if (i % 2 === 0) {
+        r = rMinor;
+        col = cTip;
+      }
+      positions.push(Math.cos(ang) * r, Math.sin(ang) * r, 0);
+      colors.push(col.r, col.g, col.b);
+    }
+
+    for (let i = 0; i < perimeterSteps; i++) {
+      const curr = 2 + i;
+      const next = 2 + ((i + 1) % perimeterSteps);
+      // Front face (+Z) and back face (-Z)
+      indices.push(0, curr, next);
+      indices.push(1, next, curr);
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    starGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    starGeo.setIndex(indices);
+    starGeo.computeVertexNormals();
+
+    this._starBaseColor = new THREE.Color(0xffffff).multiplyScalar(1.26);
     this.topperMaterial = new THREE.MeshBasicMaterial({
+      vertexColors: true,
       color: this._starBaseColor.clone(),
       transparent: true,
       opacity: 1.0,
     });
 
-    const diamondGeo = new THREE.OctahedronGeometry(0.22, 0);
-    this.topperStar = new THREE.Mesh(diamondGeo, this.topperMaterial);
-    this.topperStar.scale.set(0.54, 1.62, 0.54);
+    this.topperStar = new THREE.Mesh(starGeo, this.topperMaterial);
+    this.topperStar.renderOrder = 5;
     this.topperStar.layers.enable(BLOOM_LAYER);
     this.topperGroup.add(this.topperStar);
 
-    this._haloBaseColor = new THREE.Color(COLORS.starHaloGold).multiplyScalar(1.16);
-    this.haloMaterial = new THREE.MeshBasicMaterial({
-      color: this._haloBaseColor.clone(),
+    // 2. Soft warm radial golden glow halo behind the 8-pointed star (non-blooming so it stays velvety soft)
+    this.starHaloMaterial = new THREE.ShaderMaterial({
+      vertexShader: STAR_HALO_VERTEX,
+      fragmentShader: STAR_HALO_FRAGMENT,
+      uniforms: {
+        uOpacity: { value: 0.92 },
+        uBreath: { value: 1.0 },
+      },
       transparent: true,
-      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
     });
-    this.topperHalo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.011, 14, 64),
-      this.haloMaterial
-    );
-    this.topperHalo.rotation.order = 'YXZ';
-    this.topperHalo.rotation.x = 0.12;
-    this.topperHalo.layers.enable(BLOOM_LAYER);
-    this.topperGroup.add(this.topperHalo);
+    this.starHaloMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 1.75), this.starHaloMaterial);
+    this.starHaloMesh.position.z = -0.04;
+    this.starHaloMesh.renderOrder = 3;
+    this.starHaloMesh.userData.hideInBloom = true;
+    this.starHaloMesh.userData.ignoreInFraming = true;
+    this.topperGroup.add(this.starHaloMesh);
+
+    // 3. 4 slender tapered golden starburst light rays (+Y, -Y, +X, -X)
+    this.starRaysMaterial = new THREE.ShaderMaterial({
+      vertexShader: STAR_HALO_VERTEX,
+      fragmentShader: STAR_RAYS_FRAGMENT,
+      uniforms: {
+        uOpacity: { value: 0.95 },
+        uBreath: { value: 1.0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    this.starRaysMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 2.05), this.starRaysMaterial);
+    this.starRaysMesh.position.z = -0.02;
+    this.starRaysMesh.renderOrder = 4;
+    this.starRaysMesh.layers.enable(BLOOM_LAYER);
+    this.starRaysMesh.userData.ignoreInFraming = true;
+    this.topperGroup.add(this.starRaysMesh);
 
     this.group.add(this.topperGroup);
   }
@@ -748,33 +883,40 @@ export class ChristmasTree {
     this.trunkMaterial.uniforms.uPixelRatio.value = pr;
   }
 
-  update(elapsedTime, morph, worldRotY = 0, lightBreath = 1.0) {
+  update(elapsedTime, morph, worldRotY = 0, lightBreath = 1.0, ribbonHoverBoost = 1.0, reducedMotion = false) {
+    const animTime = reducedMotion ? elapsedTime * 0.2 : elapsedTime;
+
     this.foliageMaterial.uniforms.uMorph.value = morph;
-    this.foliageMaterial.uniforms.uTime.value = elapsedTime;
+    this.foliageMaterial.uniforms.uTime.value = animTime;
 
     this.trunkMaterial.uniforms.uMorph.value = morph;
-    this.trunkMaterial.uniforms.uTime.value = elapsedTime;
+    this.trunkMaterial.uniforms.uTime.value = animTime;
     this.trunkMaterial.uniforms.uOpacityScale.value = tree.trunkOpacity;
 
     this.ribbonMaterial.uniforms.uMorph.value = morph;
-    this.ribbonMaterial.uniforms.uTime.value = elapsedTime;
+    this.ribbonMaterial.uniforms.uTime.value = animTime;
+    this.ribbonMaterial.uniforms.uHoverBoost.value = ribbonHoverBoost;
 
     const topperFade = Math.max(0.0, 1.0 - morph * 1.35);
     this.topperMaterial.color.copy(this._starBaseColor).multiplyScalar(lightBreath);
-    this.haloMaterial.color.copy(this._haloBaseColor).multiplyScalar(lightBreath);
     this.topperMaterial.opacity = topperFade;
-    this.haloMaterial.opacity = topperFade * 0.92;
+    this.starHaloMaterial.uniforms.uOpacity.value = topperFade * 0.92;
+    this.starHaloMaterial.uniforms.uBreath.value = lightBreath;
+    this.starRaysMaterial.uniforms.uOpacity.value = topperFade * 0.95;
+    this.starRaysMaterial.uniforms.uBreath.value = lightBreath;
+
     this.topperGroup.visible = topperFade > 0.01;
+    const bobStar = reducedMotion ? 0 : Math.sin(elapsedTime * 1.6) * 0.022;
     this.topperGroup.position.set(
       Math.sin(elapsedTime * 0.5) * morph * 0.6,
-      this.topperBaseY + morph * 1.5 + Math.sin(elapsedTime * 1.6) * 0.025,
+      this.topperBaseY + morph * 1.5 + bobStar,
       -morph * 0.8
     );
-    this.topperStar.rotation.y = elapsedTime * 0.55;
-    this.topperHalo.rotation.set(0.12, -worldRotY, elapsedTime * 0.35);
+    // Counter-rotate around Y so the 8-pointed star & 4 slender rays always face forward cleanly
+    this.topperGroup.rotation.y = -worldRotY;
 
-    this._updateInstancedGroup(this.redBaubles, this.redBaubleData, morph, elapsedTime);
-    this._updateInstancedGroup(this.goldBaubles, this.goldBaubleData, morph, elapsedTime);
-    this._updateInstancedGroup(this.goldCubes, this.cubeData, morph, elapsedTime);
+    this._updateInstancedGroup(this.redBaubles, this.redBaubleData, morph, animTime);
+    this._updateInstancedGroup(this.goldBaubles, this.goldBaubleData, morph, animTime);
+    this._updateInstancedGroup(this.goldCubes, this.cubeData, morph, animTime);
   }
 }

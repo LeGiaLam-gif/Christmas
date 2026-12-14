@@ -302,6 +302,7 @@ export class SceneManager {
       target.updateMatrixWorld(true);
       target.traverse((obj) => {
         if (!obj.visible) return;
+        if (obj.userData && obj.userData.ignoreInFraming) return;
         const isRenderable = obj.isMesh || obj.isPoints;
         if (!isRenderable || !obj.geometry) return;
 
