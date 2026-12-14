@@ -1,0 +1,328 @@
+import * as THREE from 'three';
+import {
+  APP_STATES,
+  COLORS,
+  PHOTO_ITEMS,
+  TREE_CONFIG,
+} from '../config.js';
+import { getTieredConeRadius } from './ChristmasTree.js';
+
+const FRAME_WIDTH = 1.1;
+const FRAME_HEIGHT = 1.35;
+
+function createPlaceholderTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0.0, '#0c2a30');
+  grad.addColorStop(0.55, '#19545c');
+  grad.addColorStop(1.0, '#4fd8c0');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createCaptionTexture(caption, date) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 110;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#d8d8d8';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = '#303640';
+  ctx.font = 'italic 600 32px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(caption, canvas.width / 2, 44);
+
+  ctx.fillStyle = '#626b78';
+  ctx.font = '400 18px Montserrat, sans-serif';
+  ctx.fillText(date.toUpperCase(), canvas.width / 2, 84);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * 10 Polaroid frames strictly active in EXPLODE and PHOTO states (hidden in TREE and SNOW).
+ * Kept off BLOOM_LAYER and rendered as solid occluders in Pass 1 so zoomed photos stay
+ * razor-sharp with zero bloom bleed-through or glare.
+ */
+export class PolaroidGallery {
+  constructor() {
+    this.group = new THREE.Group();
+    this.cards = [];
+    this.interactiveMeshes = [];
+    this.activeIndex = -1;
+
+    this._textureLoader = new THREE.TextureLoader();
+    this._tempVec = new THREE.Vector3();
+    this._tempForward = new THREE.Vector3();
+    this._tempWorldTarget = new THREE.Vector3();
+    this._tempLocalTarget = new THREE.Vector3();
+    this._tempParentQuat = new THREE.Quaternion();
+    this._tempTargetLocalQuat = new THREE.Quaternion();
+    this._tempQuat = new THREE.Quaternion();
+    this._tempEuler = new THREE.Euler();
+    this._tempSwayQuat = new THREE.Quaternion();
+
+    this._buildCards();
+  }
+
+  _tryLoadPhoto(url, photoMat) {
+    if (!url) return;
+    this._textureLoader.load(
+      url,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = 4;
+        photoMat.map = tex;
+        photoMat.needsUpdate = true;
+      },
+      undefined,
+      () => {}
+    );
+  }
+
+  _buildCards() {
+    const frameGeo = new THREE.PlaneGeometry(FRAME_WIDTH, FRAME_HEIGHT);
+    const photoGeo = new THREE.PlaneGeometry(0.96, 0.96);
+    const captionGeo = new THREE.PlaneGeometry(0.98, 0.21);
+    const backGeo = new THREE.PlaneGeometry(FRAME_WIDTH, FRAME_HEIGHT);
+
+    const frameMat = new THREE.MeshBasicMaterial({
+      color: COLORS.polaroidFrame,
+      side: THREE.FrontSide,
+    });
+
+    const backMat = new THREE.MeshBasicMaterial({
+      color: 0xa2aab6,
+      side: THREE.BackSide,
+    });
+
+    const count = PHOTO_ITEMS.length;
+    const yMin = TREE_CONFIG.foliageBottomY;
+    const foliageHeight = TREE_CONFIG.foliageTopY - yMin;
+
+    PHOTO_ITEMS.forEach((item, index) => {
+      const cardGroup = new THREE.Group();
+
+      const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+      frameMesh.userData.polaroidIndex = index;
+
+      const backMesh = new THREE.Mesh(backGeo, backMat);
+      backMesh.position.z = -0.004;
+
+      const placeholderTex = createPlaceholderTexture();
+      const photoMat = new THREE.MeshBasicMaterial({
+        map: placeholderTex,
+        color: COLORS.polaroidPhotoTint,
+      });
+      this._tryLoadPhoto(item.url, photoMat);
+
+      const photoMesh = new THREE.Mesh(photoGeo, photoMat);
+      photoMesh.position.set(0, 0.12, 0.006);
+      photoMesh.userData.polaroidIndex = index;
+
+      const captionTex = createCaptionTexture(item.caption, item.date);
+      const captionMat = new THREE.MeshBasicMaterial({
+        map: captionTex,
+        color: 0xffffff,
+      });
+      const captionMesh = new THREE.Mesh(captionGeo, captionMat);
+      captionMesh.position.set(0, -0.49, 0.004);
+      captionMesh.userData.polaroidIndex = index;
+
+      cardGroup.add(frameMesh, backMesh, photoMesh, captionMesh);
+      this.interactiveMeshes.push(frameMesh, photoMesh, captionMesh);
+
+      // Origin inside tree core (hidden completely in TREE; unfolds cleanly into EXPLODE)
+      const u = 0.18 + ((index % count) / count) * 0.56;
+      const treeAngle = (index / count) * Math.PI * 2.0 + 0.35;
+      const treeY = yMin + u * foliageHeight;
+      const treeR = getTieredConeRadius(u, treeAngle) * 0.45;
+      const treePos = new THREE.Vector3(Math.cos(treeAngle) * treeR, treeY, Math.sin(treeAngle) * treeR);
+      const treeRot = new THREE.Euler(0, Math.atan2(treePos.x, treePos.z), 0, 'YXZ');
+
+      // EXPLODE floating 3D galaxy ring
+      const galAngle = (index / count) * Math.PI * 2.0;
+      const galRadius = 5.2 + (index % 3) * 1.25;
+      const galY = ((index % 4) - 1.5) * 1.15 + 0.3;
+      const scatterPos = new THREE.Vector3(
+        Math.cos(galAngle) * galRadius,
+        galY,
+        Math.sin(galAngle) * galRadius
+      );
+      const scatterRot = new THREE.Euler(
+        ((index % 3) - 1) * 0.1,
+        Math.atan2(scatterPos.x, scatterPos.z),
+        ((index % 2) * 2 - 1) * 0.07,
+        'YXZ'
+      );
+
+      cardGroup.position.copy(treePos);
+      cardGroup.rotation.copy(treeRot);
+      cardGroup.scale.setScalar(0.001);
+      cardGroup.visible = false; // Strictly hidden in TREE
+
+      this.group.add(cardGroup);
+      this.cards.push({
+        group: cardGroup,
+        index,
+        treePos,
+        treeQuat: new THREE.Quaternion().setFromEuler(treeRot),
+        scatterPos,
+        scatterQuat: new THREE.Quaternion().setFromEuler(scatterRot),
+        phase: index * 0.78,
+        spinSpeed: (index % 2 === 0 ? 1 : -1) * (0.14 + (index % 3) * 0.04),
+      });
+    });
+  }
+
+  getInteractiveMeshes() {
+    return this.interactiveMeshes;
+  }
+
+  selectClosestToCenter(camera) {
+    this.group.updateWorldMatrix(true, false);
+
+    let bestIndex = 0;
+    let bestDistSq = Infinity;
+    let foundVisible = false;
+
+    for (let i = 0; i < this.cards.length; i++) {
+      const card = this.cards[i];
+      if (!card.group.visible) continue;
+      foundVisible = true;
+      card.group.getWorldPosition(this._tempVec);
+      this._tempVec.project(camera);
+
+      if (this._tempVec.z < 1.0 && this._tempVec.z > -1.0) {
+        const distSq =
+          this._tempVec.x * this._tempVec.x + this._tempVec.y * this._tempVec.y;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          bestIndex = i;
+        }
+      }
+    }
+
+    // Fallback when pressing Key 3 directly from TREE (before cards have unfolded)
+    if (!foundVisible) {
+      for (let i = 0; i < this.cards.length; i++) {
+        this._tempVec.copy(this.cards[i].scatterPos);
+        this.group.localToWorld(this._tempVec);
+        this._tempVec.project(camera);
+        if (this._tempVec.z < 1.0 && this._tempVec.z > -1.0) {
+          const distSq =
+            this._tempVec.x * this._tempVec.x + this._tempVec.y * this._tempVec.y;
+          if (distSq < bestDistSq) {
+            bestDistSq = distSq;
+            bestIndex = i;
+          }
+        }
+      }
+    }
+
+    this.activeIndex = bestIndex;
+    return bestIndex;
+  }
+
+  setActiveIndex(index, camera) {
+    if (typeof index === 'number' && index >= 0 && index < this.cards.length) {
+      this.activeIndex = index;
+    } else {
+      this.selectClosestToCenter(camera);
+    }
+  }
+
+  clearActive() {
+    this.activeIndex = -1;
+  }
+
+  update(dt, elapsedTime, stateMachine, camera) {
+    const progress = stateMachine.progress;
+    const snowBlend = stateMachine.snowBlend;
+    const isPhoto = stateMachine.state === APP_STATES.PHOTO;
+
+    if (isPhoto && this.activeIndex < 0) {
+      this.setActiveIndex(stateMachine.selectedPhotoIndex, camera);
+    } else if (!isPhoto && this.activeIndex >= 0 && stateMachine.photoBlend < 0.01) {
+      this.clearActive();
+    }
+
+    this.group.updateWorldMatrix(true, false);
+    this.group.getWorldQuaternion(this._tempParentQuat);
+
+    const focusDist = 3.2;
+    const vFovRad = (camera.fov * Math.PI) / 180;
+    const visibleHeightAtFocus = 2 * focusDist * Math.tan(vFovRad * 0.5);
+    const zoomedScale = (visibleHeightAtFocus * 0.70) / FRAME_HEIGHT;
+
+    camera.getWorldDirection(this._tempForward);
+    this._tempWorldTarget
+      .copy(camera.position)
+      .addScaledVector(this._tempForward, focusDist);
+
+    this._tempLocalTarget.copy(this._tempWorldTarget);
+    this.group.worldToLocal(this._tempLocalTarget);
+
+    this._tempTargetLocalQuat
+      .copy(this._tempParentQuat)
+      .invert()
+      .multiply(camera.quaternion);
+
+    const smoothAlpha = 1 - Math.exp(-5.4 * dt);
+    const snowFade = Math.max(0.0, 1.0 - snowBlend * 1.3);
+
+    for (let i = 0; i < this.cards.length; i++) {
+      const card = this.cards[i];
+      const isSelected = isPhoto && i === this.activeIndex;
+
+      if (isSelected) {
+        card.group.position.lerp(this._tempLocalTarget, smoothAlpha);
+        card.group.quaternion.slerp(this._tempTargetLocalQuat, smoothAlpha);
+
+        const s = card.group.scale.x + (zoomedScale - card.group.scale.x) * smoothAlpha;
+        card.group.scale.setScalar(s);
+        card.group.visible = true;
+      } else {
+        this._tempVec.lerpVectors(card.treePos, card.scatterPos, progress);
+        const bob = Math.sin(elapsedTime * 1.05 + card.phase) * (0.14 * progress);
+        this._tempVec.y += bob;
+
+        card.group.position.lerp(this._tempVec, smoothAlpha);
+
+        this._tempQuat.copy(card.treeQuat).slerp(card.scatterQuat, progress);
+        if (progress > 0.05) {
+          this._tempEuler.set(
+            Math.sin(elapsedTime * 0.6 + card.phase) * 0.08 * progress,
+            Math.sin(elapsedTime * card.spinSpeed + card.phase) * 0.35 * progress,
+            Math.cos(elapsedTime * 0.5 + card.phase) * 0.05 * progress
+          );
+          this._tempSwayQuat.setFromEuler(this._tempEuler);
+          this._tempQuat.multiply(this._tempSwayQuat);
+        }
+        card.group.quaternion.slerp(this._tempQuat, smoothAlpha);
+
+        // Strictly 0 scale in TREE (progress = 0) & SNOW; emerges smoothly in EXPLODE
+        const baseScale = 1.05 * progress * snowFade;
+        const targetScale = isPhoto ? baseScale * 0.72 : baseScale;
+        const s = card.group.scale.x + (targetScale - card.group.scale.x) * smoothAlpha;
+        card.group.scale.setScalar(Math.max(0.001, s));
+        card.group.visible = s > 0.025;
+      }
+    }
+  }
+}

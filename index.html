@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Merry Christmas — Interactive 3D Hand-Tracked Experience</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,400&family=Montserrat:wght@300;400;500&family=Mountains+of+Christmas:wght@400;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+  <!-- Importmap allows running directly with `npm start` or Vite -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "@mediapipe/tasks-vision": "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/vision_bundle.mjs"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Layer 1: Fullscreen WebGL Canvas -->
+  <canvas id="webgl-canvas"></canvas>
+
+  <!-- Layer 2: Cinematic HUD & Snow Story Typography (non-interactive) -->
+  <div id="hud-overlay">
+    <header class="hud-header" id="hud-header">
+      <h1 class="hud-title" id="hud-title">Merry Christmas</h1>
+      <p class="hud-subtitle" id="hud-subtitle">TO MY DEAREST &bull; MERRY CHRISTMAS 2025</p>
+    </header>
+
+    <section class="story-container" id="story-container" aria-live="polite">
+      <p class="story-quote" id="story-quote"></p>
+      <p class="story-signature" id="story-signature"></p>
+    </section>
+  </div>
+
+  <!-- Layer 3: Offscreen-rendered Webcam Video, Hand Skeleton Box & Controls -->
+  <div id="ui-layer">
+    <video id="webcam" class="webcam-hidden" autoplay playsinline muted></video>
+
+    <div class="hand-widget" id="hand-widget">
+      <canvas id="hand-canvas" width="140" height="102"></canvas>
+      <span class="hand-gesture-label" id="hand-gesture-label">KEYS: 1 2 3 4</span>
+    </div>
+
+    <div class="controls-dock">
+      <button type="button" class="ctrl-btn" id="btn-webcam" title="Toggle Webcam Hand Tracking">
+        <span class="status-dot" id="webcam-dot"></span>
+        <span id="webcam-btn-text">Enable Camera</span>
+      </button>
+      <button type="button" class="ctrl-btn ctrl-btn--icon" id="btn-guide" title="Gesture & Keyboard Guide">
+        ?
+      </button>
+      <span class="state-pill" id="state-pill">TREE</span>
+    </div>
+
+    <!-- Gesture & Keyboard Guide Drawer -->
+    <aside class="guide-panel" id="guide-panel" hidden>
+      <div class="guide-header">
+        <span>Gestures &amp; Keyboard Controls</span>
+        <button type="button" class="guide-close" id="btn-guide-close" aria-label="Close guide">&times;</button>
+      </div>
+      <div class="guide-grid">
+        <div class="guide-item">
+          <span class="guide-badge">Fist / 1</span>
+          <span>Christmas Tree (TREE)</span>
+        </div>
+        <div class="guide-item">
+          <span class="guide-badge">5 Fingers / 2</span>
+          <span>Explode &amp; Polaroids (EXPLODE)</span>
+        </div>
+        <div class="guide-item">
+          <span class="guide-badge">Pinch / 3 / Click</span>
+          <span>Zoom Polaroid (PHOTO)</span>
+        </div>
+        <div class="guide-item">
+          <span class="guide-badge">2 Fingers / 4</span>
+          <span>Snow Story Scene (SNOW)</span>
+        </div>
+        <div class="guide-item">
+          <span class="guide-badge">Move Hand / Drag</span>
+          <span>Rotate 3D Scene</span>
+        </div>
+        <div class="guide-item">
+          <span class="guide-badge">Release / Esc</span>
+          <span>Return to Previous State</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
