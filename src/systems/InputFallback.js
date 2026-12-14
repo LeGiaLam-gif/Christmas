@@ -13,13 +13,14 @@ import { APP_STATES, treeView } from '../config.js';
  * - Click Polaroid in EXPLODE/PHOTO = PHOTO (click empty background in PHOTO = EXPLODE)
  */
 export class InputFallback {
-  constructor({ canvas, camera, stateMachine, polaroidGallery, treeHitTarget, sceneManager }) {
+  constructor({ canvas, camera, stateMachine, polaroidGallery, treeHitTarget, sceneManager, onToggleTree }) {
     this.canvas = canvas;
     this.camera = camera;
     this.stateMachine = stateMachine;
     this.polaroidGallery = polaroidGallery;
     this.treeHitTarget = treeHitTarget || null;
     this.sceneManager = sceneManager || null;
+    this.onToggleTree = onToggleTree || null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
@@ -98,6 +99,12 @@ export class InputFallback {
       case '0':
         if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
           this.sceneManager.resetTreeZoom();
+        }
+        break;
+      case 'h':
+      case 'H':
+        if (this.onToggleTree) {
+          this.onToggleTree();
         }
         break;
       default:

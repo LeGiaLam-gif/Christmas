@@ -163,6 +163,9 @@ class ChristmasExperienceApp {
       polaroidGallery: this.polaroidGallery,
       treeHitTarget: this.treeHitMesh,
       sceneManager: this.sceneManager,
+      onToggleTree: () => {
+        this.christmasTree.group.visible = !this.christmasTree.group.visible;
+      },
     });
 
     this.stateMachine.onStateChange((nextState, _prevState, options) => {
