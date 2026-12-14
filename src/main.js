@@ -55,17 +55,17 @@ class ChristmasExperienceApp {
       this.sceneManager.camera
     );
     this.stateMachine = new StateMachine();
-    this.stateMachine.updateViewportMetrics(this.sceneManager.camera);
+    this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
 
     this.sceneManager.onResize((w, h) => {
       this.postProcessing.resize(w, h);
-      this.stateMachine.updateViewportMetrics(this.sceneManager.camera);
+      this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
       this.christmasTree.onResize();
       this.snowIsland.onResize();
       this.starfield.onResize();
       this.snowSystem.onResize();
       this.distantVillage.onResize();
-      this.pointCloudCharacters.onResize(this.sceneManager.camera);
+      this.pointCloudCharacters.onResize(this.sceneManager.getLegacyCamera());
     });
   }
 
@@ -104,11 +104,17 @@ class ChristmasExperienceApp {
     );
     scene.add(this.islandGroup);
 
+    // Measure actual islandGroup + star halo geometry for 360-deg TREE safe-zone auto-framing (22%..82%)
+    this.sceneManager.setTreeFramingTargets(this.islandGroup, [
+      this.christmasTree.group,
+      this.snowIsland.group,
+    ]);
+
     // SNOW landscape layers & actors (wide snow plain, distant village hills/pines/cottages/smoke & cream-gold particle girl)
     this.snowSystem = new SnowSystem();
     this.distantVillage = new DistantVillage();
     this.pointCloudCharacters = new PointCloudCharacters();
-    this.pointCloudCharacters.updateLayout(this.sceneManager.camera);
+    this.pointCloudCharacters.updateLayout(this.sceneManager.getLegacyCamera());
 
     scene.add(
       this.snowSystem.group,
@@ -283,8 +289,15 @@ class ChristmasExperienceApp {
     // 1. Hand Tracking & Gesture State Routing
     this._processHandTracking(nowMs);
 
-    // 2. Single-State Machine (easeInOutCubic 1.25-1.6s transitions)
+    // 2. Single-State Machine (easeInOutCubic 1.5s transitions)
     this.stateMachine.update(dt);
+
+    // 2b. Auto-framed camera strictly in TREE; smoothly restores exact legacy camera in EXPLODE/PHOTO/SNOW
+    const treeCamWeight = Math.max(
+      0.0,
+      1.0 - Math.max(this.stateMachine.progress, this.stateMachine.snowBlend)
+    );
+    this.sceneManager.applyCameraForState(treeCamWeight);
 
     // 3. Radial Night Space & Cluster Transforms
     this.sceneManager.updateAtmosphere(

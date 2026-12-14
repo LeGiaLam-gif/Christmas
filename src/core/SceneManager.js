@@ -16,7 +16,7 @@ const SPACE_FRAGMENT_SHADER = /* glsl */ `
   varying vec2 vUv;
 
   void main() {
-    // Smooth radial night gradient: #0c2a30 (center) -> #020708 (edge)
+    // Smooth radial night gradient: #16233f (center) -> #070b18 (edge)
     vec2 centered = vUv - vec2(0.5, 0.46);
     centered.x *= max(0.72, min(1.38, uAspect * 0.64));
     float radial = smoothstep(0.0, 0.85, length(centered) * 1.42);
@@ -29,22 +29,18 @@ const SPACE_FRAGMENT_SHADER = /* glsl */ `
  * Shared sculpted volumetric snow terrain offset:
  * - Soft mound piled gently around the trunk base (0, 0) so the tree feels planted in snow
  * - Natural rolling snowdrifts & shallow hollows around the clearing for real 3D relief
- * - Normalized so center crest (0, 0) remains cleanly at +0.34 (zero shift to camera framing)
+ * - Normalized so center crest (0, 0) remains cleanly at +0.34
  */
 function rawSnowRelief(x, z) {
   const r2 = x * x + z * z;
-  // Distinct soft snow mound piled gently around the trunk base so the tree looks planted in snow
   const trunkMound = 0.56 * Math.exp(-r2 / 3.8);
-  // Sculpted natural snowdrifts (varied heights across left, right, back & foreground)
   const leftHill = 0.78 * Math.exp(-(((x + 4.3) * (x + 4.3)) / 5.2 + ((z - 0.6) * (z - 0.6)) / 4.2));
   const rightHill = 0.72 * Math.exp(-(((x - 4.6) * (x - 4.6)) / 5.6 + ((z + 0.8) * (z + 0.8)) / 4.5));
   const backLeftRidge = 0.64 * Math.exp(-(((x + 2.2) * (x + 2.2)) / 6.5 + ((z + 3.6) * (z + 3.6)) / 3.8));
   const backRightRidge = 0.58 * Math.exp(-(((x - 2.6) * (x - 2.6)) / 6.8 + ((z + 3.8) * (z + 3.8)) / 4.0));
   const frontRightSwell = 0.44 * Math.exp(-(((x - 2.8) * (x - 2.8)) / 4.2 + ((z - 2.1) * (z - 2.1)) / 3.2));
-  // Concave hollows between snowdrifts to catch blue-violet #3a4a6b shadows cleanly
   const leftValley = -0.34 * Math.exp(-(((x + 2.3) * (x + 2.3)) / 2.8 + ((z - 1.5) * (z - 1.5)) / 2.6));
   const rightValley = -0.28 * Math.exp(-(((x - 2.4) * (x - 2.4)) / 3.0 + ((z + 1.2) * (z + 1.2)) / 2.6));
-  // Natural wind-blown snow ripples
   const ripples =
     (0.11 * Math.sin(x * 0.72 + z * 0.42) + 0.075 * Math.cos(x * 0.45 - z * 0.85)) *
     Math.exp(-r2 / 44.0);
@@ -66,7 +62,6 @@ const CENTER_RELIEF_BIAS = rawSnowRelief(0, 0) - 0.34;
 
 export function getSnowTerrainOffset(x = 0, z = 0) {
   const r2 = x * x + z * z;
-  // Keep center crest (0, 0) anchored cleanly at +0.34 (zero camera shift)
   return rawSnowRelief(x, z) - CENTER_RELIEF_BIAS * Math.exp(-r2 / 14.0);
 }
 
@@ -74,12 +69,22 @@ export function getSnowMoundHeight(x = 0, z = 0) {
   return SNOW_CONFIG.groundY + getSnowTerrainOffset(x, z);
 }
 
+// Safe-zone NDC limits for TREE auto-framing:
+// Vertical 22%..82% from top -> ndcY in [-0.64, +0.56]
+// Horizontal >= 5% margin on each side -> |ndcX| <= 0.90
+const TREE_SAFE_TOP_NDC = 1.0 - 2.0 * 0.22;    // +0.56
+const TREE_SAFE_BOTTOM_NDC = 1.0 - 2.0 * 0.82; // -0.64
+const TREE_SAFE_CENTER_NDC = (TREE_SAFE_TOP_NDC + TREE_SAFE_BOTTOM_NDC) * 0.5; // -0.04
+const TREE_SAFE_MAX_ABS_X = 1.0 - 2.0 * 0.05;  // 0.90
+const TREE_PITCH_SLOPE = 1.65 / 13.0;          // Preserves natural gentle downward perspective (~7.2 deg)
+
 /**
- * Manages WebGLRenderer (ACESFilmicToneMapping, zero glare, DPR <= 2),
- * radial dark teal night backdrop (#0c2a30 -> #020708), FogExp2,
- * responsive PerspectiveCamera (70% height / ~36% width on landscape, clean fit on portrait,
- * elevated slightly above mid-tree looking gently downward to reveal the snow mound),
- * balanced ornament lights, and Resize.
+ * Manages WebGLRenderer, radial night backdrop, FogExp2, lights, and dual camera poses:
+ * - TREE pose: computed dynamically from islandGroup's actual 360-deg bounding envelope
+ *   (+ star bloom halo) so the entire tree + halo + gifts + island stay strictly inside
+ *   the 22%..82% vertical safe zone and 5%..95% horizontal safe zone at EVERY rotation angle.
+ * - Legacy pose: exact original camera framing restored smoothly when leaving TREE
+ *   (EXPLODE, PHOTO, SNOW stay 100% unchanged).
  */
 export class SceneManager {
   constructor(canvas) {
@@ -113,48 +118,351 @@ export class SceneManager {
     this.scene.fog = new THREE.FogExp2(COLORS.bgNightEdge, COLORS.fogNightDensity);
 
     this.camera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
-    this._updateResponsiveFraming();
+    this._probeCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
+    this._legacyCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
+
+    // Dual poses: legacy (EXPLODE/PHOTO/SNOW) and auto-framed (TREE)
+    this._legacyPose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
+    this._treePose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
+    this._curCamPos = new THREE.Vector3();
+    this._curLookAt = new THREE.Vector3();
+    this._lastTreeWeight = 1.0;
+
+    // 360-deg rotation-invariant envelope rings extracted from islandGroup geometries
+    this._treeEnvelopeRings = [];
+    this._envelopeMidY = 0;
+
+    this._computeLegacyFraming();
+    this._treePose.pos.copy(this._legacyPose.pos);
+    this._treePose.lookAt.copy(this._legacyPose.lookAt);
+    this.applyCameraForState(1.0);
 
     this._setupSpaceBackdrop();
     this._setupLights();
 
     this._boundResize = this._onResize.bind(this);
+    this._boundOrientation = () => {
+      requestAnimationFrame(() => this._onResize());
+    };
     window.addEventListener('resize', this._boundResize);
+    window.addEventListener('orientationchange', this._boundOrientation);
   }
 
   /**
-   * Keeps the tree centered with star-to-base spanning ~70% of viewport height
-   * and base width ~36% on landscape, while pulling back gracefully on narrow portrait
-   * screens so foliage never clips and bottom buttons never cover the trunk base.
+   * Computes the exact original camera framing used for EXPLODE, PHOTO, and SNOW
+   * so those three scenes remain 100% unchanged.
    */
-  _updateResponsiveFraming() {
+  _computeLegacyFraming() {
     const aspect = this.width / Math.max(this.height, 1);
     const vFovRad = (this.camera.fov * Math.PI) / 180;
     const tanHalfFov = Math.tan(vFovRad * 0.5);
 
     const starTopY = TREE_CONFIG.foliageTopY + 0.58;
     const snowBaseY = getSnowMoundHeight(0, 0);
-    const totalTreeHeight = starTopY - snowBaseY; // ~7.22 units
-    const foliageDiameter = TREE_CONFIG.baseRadius * 2.0; // 6.00 units
+    const totalTreeHeight = starTopY - snowBaseY;
+    const foliageDiameter = TREE_CONFIG.baseRadius * 2.0;
 
-    // Vertical distance so totalTreeHeight spans ~70% of viewport height
     const dVert = (totalTreeHeight / 0.70) / (2.0 * tanHalfFov);
-
-    // Horizontal safety distance on portrait / narrow viewports (max 76% width)
     const dHoriz = (foliageDiameter / 0.76) / (2.0 * tanHalfFov * Math.max(aspect, 0.35));
 
     const dist = Math.max(dVert, dHoriz);
     const distScale = dist / dVert;
 
-    // Slight downward pitch (~7.5 deg) from slightly above mid-tree so the sculpted snow mound & exposed trunk read cleanly
-    // Subtle vertical framing gives clean breathing space beneath the subtitle while keeping star-to-base ~70% height
     const portraitLift = aspect < 0.85 ? -0.25 : 0.0;
     const lookY = 0.24 + portraitLift;
     const camY = lookY + 1.65 * Math.min(distScale, 1.32);
 
-    this.camera.aspect = aspect;
-    this.camera.position.set(0, camY, dist);
-    this.camera.lookAt(0, lookY, 0);
+    this._legacyPose.pos.set(0, camY, dist);
+    this._legacyPose.lookAt.set(0, lookY, 0);
+
+    this._legacyCamera.aspect = aspect;
+    this._legacyCamera.position.copy(this._legacyPose.pos);
+    this._legacyCamera.lookAt(this._legacyPose.lookAt);
+    this._legacyCamera.updateProjectionMatrix();
+    this._legacyCamera.updateMatrixWorld(true);
+  }
+
+  /**
+   * Returns a camera configured at the exact legacy pose for SNOW/EXPLODE layout metrics.
+   */
+  getLegacyCamera() {
+    return this._legacyCamera;
+  }
+
+  /**
+   * Measures the actual 3D bounding envelope of islandGroup's visible children
+   * (tree + star bloom halo + gifts + visible snow island) as a rotation-invariant
+   * set of cylindrical rings (y, maxRadius) around the Y rotation axis.
+   * Zero hardcoded tree/island dimensions.
+   */
+  setTreeFramingTargets(rootGroup, includedObjects) {
+    rootGroup.updateMatrixWorld(true);
+    const invRoot = new THREE.Matrix4().copy(rootGroup.matrixWorld).invert();
+    const toLocal = new THREE.Matrix4();
+    const instMat = new THREE.Matrix4();
+    const tempV = new THREE.Vector3();
+    const box = new THREE.Box3();
+    const corners = Array.from({ length: 8 }, () => new THREE.Vector3());
+
+    // Collect raw (y, radialDist) samples from all visible meshes, instanced meshes, and point clouds
+    const samples = [];
+    let globalMinY = Infinity;
+    let globalMaxY = -Infinity;
+    let topHaloSpanY = 0;
+    let topHaloRadius = 0;
+
+    const pushSample = (y, r) => {
+      if (!Number.isFinite(y) || !Number.isFinite(r)) return;
+      samples.push(y, r);
+      if (y < globalMinY) globalMinY = y;
+      if (y > globalMaxY) globalMaxY = y;
+    };
+
+    const pushBoxCorners = (b, mat) => {
+      const { min, max } = b;
+      corners[0].set(min.x, min.y, min.z);
+      corners[1].set(min.x, min.y, max.z);
+      corners[2].set(min.x, max.y, min.z);
+      corners[3].set(min.x, max.y, max.z);
+      corners[4].set(max.x, min.y, min.z);
+      corners[5].set(max.x, min.y, max.z);
+      corners[6].set(max.x, max.y, min.z);
+      corners[7].set(max.x, max.y, max.z);
+      for (let i = 0; i < 8; i++) {
+        corners[i].applyMatrix4(mat);
+        pushSample(corners[i].y, Math.hypot(corners[i].x, corners[i].z));
+      }
+    };
+
+    for (const target of includedObjects) {
+      if (!target) continue;
+      target.traverse((obj) => {
+        if (!obj.visible) return;
+        const isRenderable = obj.isMesh || obj.isPoints;
+        if (!isRenderable || !obj.geometry) return;
+
+        toLocal.multiplyMatrices(invRoot, obj.matrixWorld);
+
+        if (obj.isInstancedMesh) {
+          obj.geometry.computeBoundingSphere();
+          const sr = obj.geometry.boundingSphere ? obj.geometry.boundingSphere.radius : 0.1;
+          for (let i = 0; i < obj.count; i++) {
+            obj.getMatrixAt(i, instMat);
+            instMat.premultiply(toLocal);
+            tempV.setFromMatrixPosition(instMat);
+            const r = Math.hypot(tempV.x, tempV.z) + sr;
+            pushSample(tempV.y - sr, r);
+            pushSample(tempV.y + sr, r);
+          }
+          return;
+        }
+
+        const posAttr = obj.geometry.getAttribute('position');
+        if (!posAttr) return;
+
+        // Detect topmost star/halo geometry (small radius near apex) to derive bloom halo margin automatically
+        obj.geometry.computeBoundingBox();
+        if (obj.geometry.boundingBox) {
+          box.copy(obj.geometry.boundingBox);
+          const localTop = tempV.set(0, box.max.y, 0).applyMatrix4(toLocal).y;
+          const localBot = tempV.set(0, box.min.y, 0).applyMatrix4(toLocal).y;
+          const spanY = Math.abs(localTop - localBot);
+          if (localTop > globalMaxY - 0.5 && spanY < 1.5 && spanY > topHaloSpanY) {
+            topHaloSpanY = spanY;
+            topHaloRadius = Math.max(
+              Math.abs(box.max.x),
+              Math.abs(box.min.x),
+              Math.abs(box.max.z),
+              Math.abs(box.min.z)
+            );
+          }
+        }
+
+        // For transparent feathered snow-island perimeter, sample vertices up to the visible rim (~88% of mesh radius)
+        // so transparent alpha=0 outer pixels don't unnecessarily shrink the tree on screen
+        const isSnowIslandMesh = obj.isMesh && obj.material && obj.material.uniforms && obj.material.uniforms.uIslandRadius;
+        const maxVisibleIslandR = isSnowIslandMesh ? obj.material.uniforms.uIslandRadius.value * 0.90 : Infinity;
+
+        const stride = Math.max(1, Math.floor(posAttr.count / 450));
+        for (let i = 0; i < posAttr.count; i += stride) {
+          tempV.fromBufferAttribute(posAttr, i).applyMatrix4(toLocal);
+          const r = Math.hypot(tempV.x, tempV.z);
+          if (r > maxVisibleIslandR) continue;
+          pushSample(tempV.y, r);
+        }
+
+        // Always include exact transformed box corners for compact solid meshes (gifts, topper star/halo)
+        if (obj.isMesh && !isSnowIslandMesh && obj.geometry.boundingBox) {
+          pushBoxCorners(obj.geometry.boundingBox, toLocal);
+        }
+      });
+    }
+
+    if (!Number.isFinite(globalMinY) || !Number.isFinite(globalMaxY)) return;
+
+    // Add bloom glow halo envelope above the topper star derived directly from the topper's own geometry size
+    const starGlowPad = Math.max(0.28, topHaloSpanY * 0.48);
+    const starTopWithGlow = globalMaxY + starGlowPad;
+    const starGlowR = Math.max(0.45, topHaloRadius + starGlowPad * 0.65);
+
+    // Bucket samples into 18 rotation-invariant horizontal rings covering [globalMinY, starTopWithGlow]
+    const bucketCount = 18;
+    const span = Math.max(0.1, globalMaxY - globalMinY);
+    const maxRPerBucket = new Float32Array(bucketCount);
+    const minYPerBucket = new Float32Array(bucketCount).fill(Infinity);
+    const maxYPerBucket = new Float32Array(bucketCount).fill(-Infinity);
+
+    for (let i = 0; i < samples.length; i += 2) {
+      const y = samples[i];
+      const r = samples[i + 1];
+      const b = Math.min(bucketCount - 1, Math.max(0, Math.floor(((y - globalMinY) / span) * bucketCount)));
+      if (r > maxRPerBucket[b]) maxRPerBucket[b] = r;
+      if (y < minYPerBucket[b]) minYPerBucket[b] = y;
+      if (y > maxYPerBucket[b]) maxYPerBucket[b] = y;
+    }
+
+    const rings = [];
+    for (let b = 0; b < bucketCount; b++) {
+      if (maxRPerBucket[b] <= 0 && !Number.isFinite(minYPerBucket[b])) continue;
+      rings.push({ y: minYPerBucket[b], r: maxRPerBucket[b] });
+      rings.push({ y: maxYPerBucket[b], r: maxRPerBucket[b] });
+    }
+    // Top bloom halo ring (ensures star glow stays cleanly below the 22% upper safe line)
+    rings.push({ y: starTopWithGlow, r: starGlowR });
+    rings.push({ y: globalMaxY, r: starGlowR });
+
+    this._treeEnvelopeRings = rings;
+    this._envelopeMidY = (globalMinY + starTopWithGlow) * 0.5;
+
+    this._computeTreeAutoFraming();
+    this.applyCameraForState(this._lastTreeWeight);
+  }
+
+  /**
+   * Projects all rotation-invariant cylindrical rings onto NDC space for a candidate (dist, lookY)
+   * using 8 azimuth samples around each circle so the result holds strictly across all 360 degrees.
+   */
+  _projectEnvelopeBounds(dist, lookY, aspect) {
+    const cam = this._probeCamera;
+    cam.fov = this.camera.fov;
+    cam.aspect = aspect;
+    cam.position.set(0, lookY + dist * TREE_PITCH_SLOPE, dist);
+    cam.lookAt(0, lookY, 0);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+
+    let minNdcY = Infinity;
+    let maxNdcY = -Infinity;
+    let maxAbsNdcX = 0;
+    let clippedNear = false;
+
+    const p = new THREE.Vector3();
+    const rings = this._treeEnvelopeRings;
+    const dirs = [
+      [0, 1],
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+      [0.70710678, 0.70710678],
+      [-0.70710678, 0.70710678],
+      [0.70710678, -0.70710678],
+      [-0.70710678, -0.70710678],
+    ];
+
+    for (let i = 0; i < rings.length; i++) {
+      const { y, r } = rings[i];
+      for (let k = 0; k < dirs.length; k++) {
+        p.set(dirs[k][0] * r, y, dirs[k][1] * r).project(cam);
+        if (p.z >= 1.0 || p.z <= -1.0) {
+          clippedNear = true;
+        }
+        if (p.y < minNdcY) minNdcY = p.y;
+        if (p.y > maxNdcY) maxNdcY = p.y;
+        const ax = Math.abs(p.x);
+        if (ax > maxAbsNdcX) maxAbsNdcX = ax;
+      }
+    }
+
+    return { minNdcY, maxNdcY, maxAbsNdcX, clippedNear };
+  }
+
+  /**
+   * Solves optimal camera distance & lookAt Y for TREE so the 360-deg islandGroup + star halo
+   * fits tightly and symmetrically inside 22%..82% height and 5%..95% width on ANY viewport size.
+   */
+  _computeTreeAutoFraming() {
+    if (this._treeEnvelopeRings.length === 0) {
+      this._treePose.pos.copy(this._legacyPose.pos);
+      this._treePose.lookAt.copy(this._legacyPose.lookAt);
+      return;
+    }
+
+    const aspect = this.width / Math.max(this.height, 1);
+
+    const solveCenteredLookY = (dist) => {
+      let lo = this._envelopeMidY - 4.0;
+      let hi = this._envelopeMidY + 4.0;
+      let bestLookY = this._envelopeMidY;
+      let bestBounds = null;
+
+      // Monotonic bisection: higher lookY shifts projected scene downward (lower ndcY)
+      for (let iter = 0; iter < 12; iter++) {
+        const mid = (lo + hi) * 0.5;
+        const bounds = this._projectEnvelopeBounds(dist, mid, aspect);
+        const centerNdcY = (bounds.minNdcY + bounds.maxNdcY) * 0.5;
+        bestLookY = mid;
+        bestBounds = bounds;
+        if (centerNdcY > TREE_SAFE_CENTER_NDC) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      return { lookY: bestLookY, bounds: bestBounds };
+    };
+
+    // Binary search smallest distance d where vertical stays in [22%, 82%] and horizontal in [5%, 95%]
+    let dLo = 6.0;
+    let dHi = 46.0;
+    let chosenDist = dHi;
+    let chosenLookY = this._envelopeMidY;
+
+    for (let iter = 0; iter < 18; iter++) {
+      const mid = (dLo + dHi) * 0.5;
+      const { lookY, bounds } = solveCenteredLookY(mid);
+      const fits =
+        !bounds.clippedNear &&
+        bounds.maxNdcY <= TREE_SAFE_TOP_NDC &&
+        bounds.minNdcY >= TREE_SAFE_BOTTOM_NDC &&
+        bounds.maxAbsNdcX <= TREE_SAFE_MAX_ABS_X;
+
+      if (fits) {
+        chosenDist = mid;
+        chosenLookY = lookY;
+        dHi = mid;
+      } else {
+        dLo = mid;
+      }
+    }
+
+    this._treePose.pos.set(0, chosenLookY + chosenDist * TREE_PITCH_SLOPE, chosenDist);
+    this._treePose.lookAt.set(0, chosenLookY, 0);
+  }
+
+  /**
+   * Blends smoothly between auto-framed TREE camera (treeWeight = 1)
+   * and untouched legacy camera for EXPLODE, PHOTO, and SNOW (treeWeight = 0).
+   */
+  applyCameraForState(treeWeight) {
+    const w = Math.max(0, Math.min(1, treeWeight));
+    this._lastTreeWeight = w;
+
+    this._curCamPos.lerpVectors(this._legacyPose.pos, this._treePose.pos, w);
+    this._curLookAt.lerpVectors(this._legacyPose.lookAt, this._treePose.lookAt, w);
+
+    this.camera.aspect = this.width / Math.max(this.height, 1);
+    this.camera.position.copy(this._curCamPos);
+    this.camera.lookAt(this._curLookAt);
     this.camera.updateProjectionMatrix();
   }
 
@@ -174,13 +482,11 @@ export class SceneManager {
     this.spaceMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.spaceMaterial);
     this.spaceMesh.frustumCulled = false;
     this.spaceMesh.renderOrder = -1000;
-    // Never render backdrop into the selective bloom pass
     this.spaceMesh.userData.hideInBloom = true;
     this.scene.add(this.spaceMesh);
   }
 
   _setupLights() {
-    // Balanced non-glaring lighting so metallic baubles (metalness 0.6, roughness 0.3) and cubes gleam clearly
     this.hemiLight = new THREE.HemisphereLight(0x88c8d8, 0x1a303a, 0.72);
     this.scene.add(this.hemiLight);
 
@@ -196,7 +502,6 @@ export class SceneManager {
     this.fillLight.position.set(4.5, -2.5, 7.5);
     this.scene.add(this.fillLight);
 
-    // Subtle warm glow light inside trunk core so nearby metallic baubles catch warm reflections
     this.coreWarmLight = new THREE.PointLight(0xffcf88, 1.35, 9.5, 1.8);
     this.coreWarmLight.position.set(0, -1.2, 0.6);
     this.scene.add(this.coreWarmLight);
@@ -223,7 +528,10 @@ export class SceneManager {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
 
-    this._updateResponsiveFraming();
+    this._computeLegacyFraming();
+    this._computeTreeAutoFraming();
+    this.applyCameraForState(this._lastTreeWeight);
+
     this.spaceMaterial.uniforms.uAspect.value = this.width / Math.max(this.height, 1);
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -236,6 +544,7 @@ export class SceneManager {
 
   dispose() {
     window.removeEventListener('resize', this._boundResize);
+    window.removeEventListener('orientationchange', this._boundOrientation);
     this.spaceMaterial.dispose();
     this.spaceMesh.geometry.dispose();
     this.renderer.dispose();

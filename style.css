@@ -1,5 +1,8 @@
 /* ==========================================================================
-   3-Layer Fixed Viewport Architecture — Deep Winter Navy Glassmorphism
+   3-Zone Safe Viewport Architecture (100dvh, zero overflow, zero overlap)
+   - Zone 1 (0-20%): Title & subtitle
+   - Zone 2 (22-82%): Entire 3D tree + star halo + snow island + gifts (auto-framed)
+   - Zone 3 (85-100%): Frosted glass hint pill & >=44x44px corner buttons
    ========================================================================== */
 *,
 *::before,
@@ -18,13 +21,15 @@ body {
   position: fixed;
   inset: 0;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
   overflow: hidden;
   background: radial-gradient(circle at 50% 46%, #16233f 0%, #070b18 85%);
   color: #fff6e6;
   font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   user-select: none;
+  touch-action: none;
 }
 
 /* Keep webcam in layout at 1x1 opacity 0 so Chromium reliably decodes video frames */
@@ -44,7 +49,7 @@ body {
   inset: 0;
   z-index: 1;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   display: block;
   cursor: grab;
 }
@@ -53,19 +58,24 @@ body {
   cursor: grabbing;
 }
 
-/* Layer 2: Cinematic HUD Overlay */
+/* Layer 2: Cinematic HUD Overlay (strictly non-blocking) */
 #hud-overlay {
   position: fixed;
   inset: 0;
   z-index: 2;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(20px, 3vh, 38px) clamp(24px, 5vw, 72px);
 }
 
+/* Zone 1 (0-20%): Title & Subtitle */
 .hud-header {
+  width: 100%;
+  max-height: 20dvh;
+  padding-top: calc(env(safe-area-inset-top) + clamp(20px, 4vh, 40px));
+  padding-left: calc(env(safe-area-inset-left) + 12px);
+  padding-right: calc(env(safe-area-inset-right) + 12px);
   text-align: center;
   transition: opacity 0.85s ease, transform 0.85s ease, visibility 0.85s ease;
 }
@@ -81,13 +91,14 @@ body {
   transform: translateY(-10px);
 }
 
-/* Playfair Display cream-to-gold gradient title with soft warm halo */
+/* Playfair Display cream-to-gold gradient title with soft warm halo — never wraps */
 .hud-title {
   font-family: 'Playfair Display', Georgia, serif;
   font-weight: 600;
-  font-size: clamp(2.25rem, 4.4vw, 3.85rem);
-  line-height: 1.12;
-  letter-spacing: 0.04em;
+  font-size: clamp(2rem, 7vmin, 3.8rem);
+  line-height: 1.08;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
   background: linear-gradient(180deg, #fffbf2 0%, #f7e4b6 54%, #d6a44e 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -98,76 +109,79 @@ body {
 }
 
 .hud-subtitle {
-  margin-top: 8px;
-  font-size: clamp(0.58rem, 0.85vw, 0.72rem);
+  margin-top: 6px;
+  font-size: clamp(0.7rem, 2vmin, 0.95rem);
   font-weight: 400;
-  letter-spacing: 0.36em;
-  text-indent: 0.36em;
+  line-height: 1.25;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em;
   text-transform: uppercase;
-  color: rgba(232, 224, 206, 0.78);
+  white-space: nowrap;
+  color: rgba(232, 224, 206, 0.82);
   text-shadow: 0 1px 10px rgba(7, 11, 24, 0.88);
 }
 
-/* Bottom-center click-to-unwrap invite on TREE screen */
+/* Zone 3 (85-100%): Frosted glass hint pill on TREE screen */
 .tree-click-hint {
   position: fixed;
-  bottom: clamp(10px, 1.8vh, 18px);
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
   left: 50%;
   transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
-  background: none;
-  border: none;
-  color: rgba(244, 232, 208, 0.78);
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(9, 14, 26, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(247, 227, 181, 0.25);
+  color: #F7E3B5;
   font-family: 'Montserrat', sans-serif;
-  cursor: pointer;
-  pointer-events: auto;
-  transition: opacity 0.65s ease, transform 0.65s ease, visibility 0.65s ease;
-}
-
-.tree-click-hint:hover {
-  color: #fff6e0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: hintFloat 2.5s ease-in-out infinite;
+  transition: opacity 0.55s ease, visibility 0.55s ease;
 }
 
 .tree-click-hint.is-hidden {
-  opacity: 0;
+  opacity: 0 !important;
   visibility: hidden;
-  pointer-events: none;
-  transform: translate(-50%, 8px);
+  animation: none;
 }
 
 .hint-text {
-  font-size: clamp(0.64rem, 0.86vw, 0.76rem);
-  font-weight: 300;
-  letter-spacing: 0.16em;
-  text-shadow: 0 2px 12px rgba(7, 11, 24, 0.9);
   white-space: nowrap;
 }
 
 .hint-arrow {
-  color: rgba(245, 214, 142, 0.88);
-  filter: drop-shadow(0 0 6px rgba(245, 214, 142, 0.4));
-  animation: hintBob 2.1s ease-in-out infinite;
+  flex-shrink: 0;
+  color: #F7E3B5;
+  opacity: 0.9;
 }
 
-@keyframes hintBob {
+@keyframes hintFloat {
   0%, 100% {
-    transform: translateY(0);
-    opacity: 0.72;
+    transform: translate(-50%, 0);
+    opacity: 0.7;
   }
   50% {
-    transform: translateY(5px);
+    transform: translate(-50%, -4px);
     opacity: 1;
   }
 }
 
-/* SNOW Scene Top-Left Editorial Typography (clear of tree on right and girl below) */
+/* SNOW Scene Top-Left Editorial Typography (untouched behavior for SNOW) */
 .story-container {
   position: fixed;
-  top: clamp(28px, 6.5vh, 66px);
-  left: clamp(24px, 5.5vw, 80px);
+  top: calc(env(safe-area-inset-top) + clamp(24px, 6dvh, 66px));
+  left: calc(env(safe-area-inset-left) + clamp(20px, 5.5vw, 80px));
   max-width: min(440px, 46vw);
   opacity: 0;
   visibility: hidden;
@@ -221,14 +235,17 @@ body {
   position: fixed;
   inset: 0;
   z-index: 3;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
   pointer-events: none;
 }
 
 /* Camera skeleton preview: strictly hidden unless camera is active */
 .hand-widget {
   position: fixed;
-  bottom: 74px;
-  right: 22px;
+  bottom: calc(env(safe-area-inset-bottom) + 74px);
+  right: calc(env(safe-area-inset-right) + 16px);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -238,7 +255,7 @@ body {
 
 .hand-widget.is-snow-layout {
   right: auto;
-  left: 22px;
+  left: calc(env(safe-area-inset-left) + 16px);
   align-items: flex-start;
 }
 
@@ -263,22 +280,22 @@ body {
   padding: 0 2px;
 }
 
-/* Right-corner circular buttons (Camera & Audio) on Main/Explode/Photo screens */
+/* Zone 3 bottom-right buttons: minimum 44x44px touch targets */
 .right-controls {
   position: fixed;
-  bottom: 22px;
-  right: 22px;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+  right: calc(env(safe-area-inset-right) + 16px);
   display: flex;
   align-items: center;
   gap: 10px;
   pointer-events: auto;
 }
 
-/* Bottom-left circular buttons (Back to TREE & Camera) on SNOW screen */
+/* SNOW scene bottom-left controls: Back to TREE & Camera (>=44x44px) */
 .snow-controls {
   position: fixed;
-  bottom: 22px;
-  left: 22px;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+  left: calc(env(safe-area-inset-left) + 16px);
   display: flex;
   align-items: center;
   gap: 10px;
@@ -286,14 +303,16 @@ body {
 }
 
 .icon-circle-btn {
-  width: 40px;
-  height: 40px;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(235, 212, 166, 0.24);
-  background: rgba(12, 20, 40, 0.54);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: rgba(246, 236, 216, 0.88);
+  border: 1px solid rgba(247, 227, 181, 0.25);
+  background: rgba(9, 14, 26, 0.58);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #F7E3B5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -303,7 +322,7 @@ body {
 
 .icon-circle-btn:hover {
   background: rgba(24, 38, 70, 0.75);
-  border-color: rgba(245, 218, 156, 0.52);
+  border-color: rgba(247, 227, 181, 0.55);
   color: #fff8ea;
 }
 
@@ -312,7 +331,7 @@ body {
 }
 
 .icon-circle-btn.is-active {
-  border-color: rgba(246, 214, 138, 0.72);
+  border-color: rgba(246, 214, 138, 0.75);
   color: #ffe7a8;
   box-shadow: 0 0 14px rgba(246, 214, 138, 0.28);
 }
@@ -327,7 +346,6 @@ body {
   color: #ff9c9c;
 }
 
-/* Toggle sound-on / sound-off SVG visibility based on active playback state */
 #btn-audio .icon-sound-on {
   display: none;
 }
@@ -344,39 +362,31 @@ body {
   display: none;
 }
 
+/* Narrow viewports (e.g. 390x844, 360x640): stack glass pill cleanly ABOVE 44px buttons inside 85-100% zone */
 @media (max-width: 680px) {
-  .hud-title {
-    font-size: clamp(1.95rem, 8.2vw, 2.7rem);
+  .hud-subtitle {
+    letter-spacing: 0.16em;
+    text-indent: 0.16em;
   }
 
-  .hud-subtitle {
-    font-size: 0.56rem;
-    letter-spacing: 0.28em;
-    text-indent: 0.28em;
+  .right-controls {
+    bottom: calc(env(safe-area-inset-bottom) + 12px);
+    right: calc(env(safe-area-inset-right) + 12px);
+  }
+
+  .tree-click-hint {
+    bottom: calc(env(safe-area-inset-bottom) + 64px);
+    padding: 7px 14px;
   }
 
   .story-container {
-    top: 24px;
-    left: 20px;
+    top: calc(env(safe-area-inset-top) + 24px);
+    left: calc(env(safe-area-inset-left) + 20px);
     max-width: calc(100vw - 40px);
   }
 
   .story-quote {
     font-size: clamp(1.48rem, 6.2vw, 1.95rem);
-  }
-
-  .tree-click-hint {
-    bottom: 68px;
-  }
-
-  .right-controls {
-    bottom: 16px;
-    right: 16px;
-  }
-
-  .snow-controls {
-    bottom: 16px;
-    left: 16px;
   }
 
   #hand-canvas {
@@ -385,8 +395,61 @@ body {
   }
 }
 
+/* Ultra-narrow screens (<=370px width, e.g. 360x640): keep 1-line title & pill clear of edges */
+@media (max-width: 375px) {
+  .hud-title {
+    font-size: clamp(1.85rem, 8.6vw, 2.2rem);
+  }
+
+  .hud-subtitle {
+    letter-spacing: 0.12em;
+    text-indent: 0.12em;
+  }
+
+  .tree-click-hint {
+    bottom: calc(env(safe-area-inset-bottom) + 60px);
+    padding: 6px 12px;
+  }
+}
+
+/* Very short landscape screens (e.g. 844x390, height <= 500px):
+   Shrink header text & tighten vertical padding first so all 3 safe zones (0-20%, 22-82%, 85-100%) stay completely clear */
+@media (max-height: 500px) {
+  .hud-header {
+    padding-top: calc(env(safe-area-inset-top) + 8px);
+  }
+
+  .hud-title {
+    font-size: clamp(1.35rem, 6.8dvh, 1.95rem);
+    line-height: 1.04;
+  }
+
+  .hud-subtitle {
+    margin-top: 3px;
+    font-size: clamp(0.56rem, 2.4dvh, 0.72rem);
+    letter-spacing: 0.22em;
+    text-indent: 0.22em;
+  }
+
+  .right-controls {
+    bottom: calc(env(safe-area-inset-bottom) + 8px);
+    right: calc(env(safe-area-inset-right) + 12px);
+  }
+
+  .tree-click-hint {
+    bottom: calc(env(safe-area-inset-bottom) + 12px);
+    padding: 6px 14px;
+  }
+
+  .snow-controls {
+    bottom: calc(env(safe-area-inset-bottom) + 8px);
+    left: calc(env(safe-area-inset-left) + 12px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .hint-arrow {
+  .tree-click-hint {
     animation: none;
+    opacity: 0.92;
   }
 }

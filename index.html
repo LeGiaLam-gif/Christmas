@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Merry Christmas — Interactive 3D Winter Experience</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -40,14 +40,14 @@
       <p class="story-subline" id="story-subline">MERRY CHRISTMAS</p>
     </section>
 
-    <!-- Bottom-center TREE invite prompt -->
-    <button type="button" class="tree-click-hint" id="tree-click-hint" aria-label="Click the tree to unwrap the magic">
+    <!-- Bottom-center TREE glass pill prompt (pointer-events: none; click/tap directly on the tree to unwrap) -->
+    <div class="tree-click-hint" id="tree-click-hint" aria-hidden="false">
       <span class="hint-text" id="tree-click-hint-text">Click the tree to unwrap the magic</span>
-      <svg class="hint-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg class="hint-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M12 5v14" />
         <path d="m18 13-6 6-6-6" />
       </svg>
-    </button>
+    </div>
   </div>
 
   <!-- Layer 3: Offscreen Webcam Video, On-Demand Hand Skeleton & Minimal Round Controls -->

@@ -42,7 +42,13 @@ export class StoryOverlay {
       this.subtitleEl.textContent = PERSONALIZATION.subtitle;
     }
     if (this.clickHintTextEl) {
-      this.clickHintTextEl.textContent = PERSONALIZATION.clickHint;
+      this._updateHintForInputType();
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        const mq = window.matchMedia('(pointer: coarse)');
+        if (mq.addEventListener) {
+          mq.addEventListener('change', () => this._updateHintForInputType());
+        }
+      }
     }
 
     if (this.storyQuoteEl) {
@@ -61,6 +67,19 @@ export class StoryOverlay {
     if (this.storySublineEl) {
       this.storySublineEl.textContent = PERSONALIZATION.storySubline || 'MERRY CHRISTMAS';
     }
+  }
+
+  _updateHintForInputType() {
+    if (!this.clickHintTextEl) return;
+    const isTouch =
+      typeof window !== 'undefined' &&
+      ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        'ontouchstart' in window ||
+        (navigator && navigator.maxTouchPoints > 0));
+    const baseHint = PERSONALIZATION.clickHint || 'Click the tree to unwrap the magic';
+    this.clickHintTextEl.textContent = isTouch
+      ? baseHint.replace(/^Click\b/i, 'Tap')
+      : baseHint;
   }
 
   onStateChange(nextState) {
