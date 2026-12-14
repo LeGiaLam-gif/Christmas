@@ -3,7 +3,7 @@ import {
   APP_STATES,
   COLORS,
   PHOTO_ITEMS,
-  TREE_CONFIG,
+  tree,
 } from '../config.js';
 import { getTieredConeRadius } from './ChristmasTree.js';
 
@@ -112,8 +112,8 @@ export class PolaroidGallery {
     });
 
     const count = PHOTO_ITEMS.length;
-    const yMin = TREE_CONFIG.foliageBottomY;
-    const foliageHeight = TREE_CONFIG.foliageTopY - yMin;
+    const yMin = tree.foliageBottomY;
+    const foliageHeight = tree.topY - yMin;
 
     PHOTO_ITEMS.forEach((item, index) => {
       const cardGroup = new THREE.Group();

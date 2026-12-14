@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BLOOM_LAYER, COLORS, TREE_CONFIG } from '../config.js';
+import { BLOOM_LAYER, COLORS, TREE_CONFIG, tree } from '../config.js';
 import { getSnowMoundHeight } from '../core/SceneManager.js';
 
 const PARTICLE_VERTEX_SHADER = /* glsl */ `
@@ -16,6 +16,7 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
   uniform float uMinSize;
   uniform float uMaxSize;
   uniform float uIsTrunk;
+  uniform float uOpacityScale;
 
   varying vec3 vColor;
   varying float vAlpha;
@@ -42,7 +43,7 @@ const PARTICLE_VERTEX_SHADER = /* glsl */ `
 
     float shimmer = 0.88 + 0.14 * sin(uTime * 2.0 + aPhase * 24.0);
     vColor = aColor * shimmer;
-    vAlpha = aAlpha * mix(1.0, 1.12, t);
+    vAlpha = aAlpha * uOpacityScale * mix(1.0, 1.18, t);
 
     float distScale = 13.0 / max(-mvPosition.z, 2.0);
     float px = clamp(aSize * distScale * mix(1.0, 1.15, t), uMinSize, uMaxSize);
@@ -105,17 +106,14 @@ const RIBBON_FRAGMENT_SHADER = /* glsl */ `
   varying float vMorph;
 
   void main() {
-    // Gentle warm shimmer travelling along the golden spiral
     float shimmer = 0.94 + 0.12 * sin(vAlong * 26.0 - uTime * 2.2);
-    // Slightly soften opacity when scattered so Polaroids remain unobstructed
     float alpha = mix(0.96, 0.52, vMorph);
-    // Moderate warm HDR radiance tuned strictly for selective bloom (strength 0.6, radius 0.5)
     gl_FragColor = vec4(uColor * (1.18 * shimmer), alpha);
   }
 `;
 
 /**
- * 8-tier scalloped conical profile radius for foliage and ornament placement.
+ * 8-tier scalloped conical profile radius derived dynamically from config.js `tree.baseRadius`.
  */
 export function getTieredConeRadius(u, angle = 0) {
   const clamped = Math.max(0, Math.min(0.995, u));
@@ -124,14 +122,13 @@ export function getTieredConeRadius(u, angle = 0) {
   const tierIdx = Math.floor(tierPos);
   const tierFrac = tierPos - tierIdx;
 
-  // Each of the 8 evergreen tiers flares slightly outward at its bottom rim
+  // Each of the 8 evergreen tiers flares gracefully outward at its bottom rim
   const tierWave = 0.78 + 0.24 * Math.pow(1.0 - tierFrac, 1.35);
-  // Subtle bough scalloping around circumference
   const lobes = 7.0 + Math.floor((1.0 - clamped) * 5.0);
   const scallop = 1.0 + 0.08 * Math.sin(angle * lobes + tierIdx * 1.35);
   const envelope = Math.pow(1.0 - clamped, 0.94);
 
-  return TREE_CONFIG.baseRadius * envelope * tierWave * scallop;
+  return tree.baseRadius * envelope * tierWave * scallop;
 }
 
 /**
@@ -139,17 +136,16 @@ export function getTieredConeRadius(u, angle = 0) {
  * Base = 7% of foliage base width, Top = 1%, with gentle flared roots at bottom.
  */
 export function getTrunkRadiusAt(uTrunk, angle = 0) {
-  const baseWidth = TREE_CONFIG.baseRadius * 2.0;
-  const rBase = baseWidth * TREE_CONFIG.trunkBaseRadiusRatio; // 7% -> 0.427
-  const rTop = baseWidth * TREE_CONFIG.trunkTopRadiusRatio;   // 1% -> 0.061
+  const baseWidth = tree.baseRadius * 2.0;
+  const rBase = baseWidth * TREE_CONFIG.trunkBaseRadiusRatio;
+  const rTop = baseWidth * TREE_CONFIG.trunkTopRadiusRatio;
 
   const linearR = rBase * Math.pow(1.0 - uTrunk, 1.05) + rTop * uTrunk;
 
-  // Gentle organic root flare sinking into the snow at bottom 15%
-  if (uTrunk < 0.15) {
-    const f = 1.0 - uTrunk / 0.15;
+  if (uTrunk < 0.14) {
+    const f = 1.0 - uTrunk / 0.14;
     const rootLobes = 1.0 + 0.28 * Math.sin(angle * 5.0 + 0.4);
-    return linearR + f * f * 0.24 * rootLobes;
+    return linearR + f * f * 0.22 * rootLobes;
   }
   return linearR;
 }
@@ -168,13 +164,53 @@ function sampleGalaxyPoint(out, scatterRadius) {
 }
 
 /**
- * Particle Christmas Tree (Stages 1 & 2):
- * - Inner amber-orange particle trunk (7,200 particles, continuous snow-to-star, visible 360 deg)
- * - 8-tier scalloped teal particle foliage (15,000 fine 1-2 px particles, dense/bright apex -> airy base)
- * - 170 instanced baubles (#c4141f red, #c9970f gold) in lower 3/4, +/-25% size, clear of trunk
- * - 35 small instanced golden cubes mostly in lower half, random rotation
- * - ONE tapered continuous spiral ribbon (#ffd85a, 4.5 turns, thicker toward base, BLOOM_LAYER, scatters & reassembles)
- * - Pale-gold elongated diamond topper star encircled by thin circular halo ring (BLOOM_LAYER)
+ * Builds a smooth cumulative distribution table for vertical foliage height u in [0, 1]
+ * controlled directly by `tree.bottomDensity` so the lower 1/3 is richly populated
+ * without creating any visible seam line and while keeping the apex bright and defined.
+ */
+function buildFoliageHeightCdf(bottomDensity) {
+  const bins = 256;
+  const cdf = new Float32Array(bins + 1);
+  let sum = 0;
+
+  for (let i = 1; i <= bins; i++) {
+    const u = (i - 0.5) / bins;
+    // Smooth cone surface weighting + gentle apex richness + smooth boost in bottom 1/3 (u < 0.36)
+    const coneArea = 0.28 + 0.72 * (1.0 - u);
+    const lowerT = Math.max(0, Math.min(1, (0.40 - u) / 0.40));
+    const smoothLower = lowerT * lowerT * (3.0 - 2.0 * lowerT);
+    const lowerBoost = 1.0 + Math.max(0, bottomDensity - 1.0) * smoothLower;
+    const apexKeep = 1.0 + 0.45 * Math.pow(u, 2.2);
+    sum += coneArea * lowerBoost * apexKeep;
+    cdf[i] = sum;
+  }
+
+  for (let i = 1; i <= bins; i++) {
+    cdf[i] /= sum;
+  }
+  return cdf;
+}
+
+function sampleFromCdf(cdf) {
+  const r = Math.random();
+  let lo = 0;
+  let hi = cdf.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cdf[mid] < r) lo = mid + 1;
+    else hi = mid;
+  }
+  const idx = Math.max(1, lo);
+  const prev = cdf[idx - 1];
+  const curr = cdf[idx];
+  const frac = curr > prev ? (r - prev) / (curr - prev) : 0.5;
+  return (idx - 1 + frac) / (cdf.length - 1);
+}
+
+/**
+ * Particle Christmas Tree:
+ * - All foliage bounds, density, and trunk opacity driven exclusively from `config.js` (`tree.*`)
+ * - Baubles, golden cubes, tapered spiral ribbon, and topper star auto-computed from `tree.*`
  */
 export class ChristmasTree {
   constructor() {
@@ -190,11 +226,12 @@ export class ChristmasTree {
   }
 
   _buildParticleFoliage() {
-    const count = TREE_CONFIG.foliageCount; // 15,000
-    const yMin = TREE_CONFIG.foliageBottomY;
-    const yMax = TREE_CONFIG.foliageTopY;
+    const count = tree.leafCount;
+    const yMin = tree.foliageBottomY;
+    const yMax = tree.topY;
     const foliageHeight = yMax - yMin;
     const scatterRadius = TREE_CONFIG.scatterRadius;
+    const heightCdf = buildFoliageHeightCdf(tree.bottomDensity);
 
     const positions = new Float32Array(count * 3);
     const treePos = new Float32Array(count * 3);
@@ -209,23 +246,21 @@ export class ChristmasTree {
     const tempColor = new THREE.Color();
     const gal = new THREE.Vector3();
 
-    const trunkSpanY = TREE_CONFIG.trunkTopY - TREE_CONFIG.trunkBottomY;
+    const trunkTopY = tree.topY - 0.02;
+    const trunkSpanY = trunkTopY - TREE_CONFIG.trunkBottomY;
 
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
 
-      // Balanced density: lush bright apex while keeping all 8 scalloped tiers clearly defined down to the base
-      const u = Math.random() < 0.55
-        ? 1.0 - Math.sqrt(Math.random()) * 0.96
-        : Math.pow(Math.random(), 0.95);
+      const u = sampleFromCdf(heightCdf);
       const angle = Math.random() * Math.PI * 2.0;
       const coneR = getTieredConeRadius(u, angle);
 
-      // 80% near outer scalloped bough shell (defines the 8-tier pine edge), 20% soft interior depth
+      // 80% along scalloped outer boughs (clear 8-tier pine form), 20% airy interior volume
       const isOuter = Math.random() < 0.80;
       const shell = isOuter
-        ? 0.76 + 0.24 * Math.pow(Math.random(), 0.48)
-        : 0.38 + 0.38 * Math.random();
+        ? 0.72 + 0.28 * Math.pow(Math.random(), 0.48)
+        : 0.34 + 0.40 * Math.random();
 
       const yRaw = yMin + u * foliageHeight;
       const uTrunk = Math.max(0, Math.min(1, (yRaw - TREE_CONFIG.trunkBottomY) / trunkSpanY));
@@ -233,13 +268,14 @@ export class ChristmasTree {
 
       const r = Math.max(trunkClearance * (1.0 - u * 0.45), coneR * shell);
 
-      // Subtle bough edge droop at outer tip of each of the 8 tiers
+      // Gentle bough skirt droop on each tier's outer tips (clamped above snow surface)
       const tierFrac = (u * TREE_CONFIG.foliageTiers) % 1.0;
-      const droop = Math.pow(shell, 2.0) * 0.14 * (1.0 - tierFrac) * (1.0 - u * 0.55);
+      const droop = Math.pow(shell, 2.0) * 0.13 * (1.0 - tierFrac) * (1.0 - u * 0.55);
 
       const tx = Math.cos(angle) * r + (Math.random() - 0.5) * 0.05;
-      const ty = yRaw - droop + (Math.random() - 0.5) * 0.06;
       const tz = Math.sin(angle) * r + (Math.random() - 0.5) * 0.05;
+      const snowFloor = getSnowMoundHeight(tx, tz) + 0.14;
+      const ty = Math.max(snowFloor, yRaw - droop + (Math.random() - 0.5) * 0.06);
 
       positions[i3] = tx;
       positions[i3 + 1] = ty;
@@ -253,20 +289,23 @@ export class ChristmasTree {
       scatterPos[i3 + 1] = gal.y;
       scatterPos[i3 + 2] = gal.z;
 
-      // Brighter mint-teal (#4fd8c0) toward apex and tier tips, deeper jade (#2fa896) interior & lower boughs
       const tipBonus = (1.0 - tierFrac) * 0.28 * (isOuter ? 1.0 : 0.3);
-      const brightBias = Math.min(1.0, Math.max(0.0, u * 0.58 + tipBonus + (shell - 0.55) * 0.4 + (Math.random() - 0.5) * 0.25));
+      const brightBias = Math.min(
+        1.0,
+        Math.max(0.0, u * 0.55 + tipBonus + (shell - 0.52) * 0.42 + (Math.random() - 0.5) * 0.25)
+      );
       tempColor.copy(cDeep).lerp(cLight, brightBias);
-      // Luminous crown near apex fading gracefully downward (no white blowout)
-      const apexBoost = 0.86 + 0.24 * Math.pow(u, 1.35);
+
+      // Keep foliage richly legible down through the lower 1/3 while brightest at apex
+      const apexBoost = 0.88 + 0.22 * Math.pow(u, 1.35);
       colors[i3] = Math.min(1.0, tempColor.r * apexBoost);
       colors[i3 + 1] = Math.min(1.0, tempColor.g * apexBoost);
       colors[i3 + 2] = Math.min(1.0, tempColor.b * apexBoost);
 
-      // Strictly crisp 1-2 px particles
-      sizes[i] = 1.25 + Math.random() * 0.80;
-      // Denser & brighter near apex, airy & translucent below so amber trunk & ornaments shine cleanly
-      alphas[i] = (0.48 + 0.34 * Math.pow(u, 1.05)) * (0.78 + Math.random() * 0.22);
+      sizes[i] = 1.28 + Math.random() * 0.82;
+      // Richer lower-third visibility without over-stacking into white patches
+      const lowerLift = u < 0.35 ? 0.08 * (1.0 - u / 0.35) : 0.0;
+      alphas[i] = (0.52 + lowerLift + 0.30 * Math.pow(u, 1.1)) * (0.78 + Math.random() * 0.22);
       phases[i] = Math.random();
     }
 
@@ -289,6 +328,7 @@ export class ChristmasTree {
         uMinSize: { value: 1.05 },
         uMaxSize: { value: 2.15 },
         uIsTrunk: { value: 0.0 },
+        uOpacityScale: { value: 1.0 },
       },
       transparent: true,
       depthWrite: false,
@@ -303,9 +343,9 @@ export class ChristmasTree {
   }
 
   _buildParticleTrunk() {
-    const count = TREE_CONFIG.trunkCount; // 7,200 (within 6,000-8,000)
+    const count = TREE_CONFIG.trunkCount;
     const yMin = TREE_CONFIG.trunkBottomY;
-    const yMax = TREE_CONFIG.trunkTopY;
+    const yMax = tree.topY - 0.02;
     const spanY = yMax - yMin;
     const scatterRadius = TREE_CONFIG.scatterRadius;
 
@@ -326,15 +366,13 @@ export class ChristmasTree {
     for (let i = 0; i < count; i++) {
       const i3 = i * 3;
 
-      // Concentrate ~22% of trunk particles in the exposed lower trunk & flared root base
-      // so the flared roots look rich, grounded, and never sparse where they meet the snow
-      const u = Math.random() < 0.22
-        ? Math.pow(Math.random(), 1.25) * 0.28
+      // Grounded density at the exposed ~8% root stub + continuous taper all the way up to the star
+      const u = Math.random() < 0.18
+        ? Math.pow(Math.random(), 1.2) * 0.22
         : Math.pow(Math.random(), 0.78);
       const angle = Math.random() * Math.PI * 2.0;
       const maxR = getTrunkRadiusAt(u, angle);
 
-      // 66% on outer bark ring for crisp silhouette, 34% inside core for continuous warmth
       const radialFrac = Math.random() < 0.66
         ? 0.58 + 0.42 * Math.random()
         : Math.sqrt(Math.random()) * 0.58;
@@ -344,10 +382,9 @@ export class ChristmasTree {
       const tz = Math.sin(angle) * r;
       let ty = yMin + u * spanY;
 
-      // Plant flared roots cleanly onto/into the sculpted snow mound crest without clipping them all underground
       const groundAtRoot = getSnowMoundHeight(tx, tz);
-      if (u < 0.16) {
-        const sinkFrac = 1.0 - u / 0.16;
+      if (u < 0.15) {
+        const sinkFrac = 1.0 - u / 0.15;
         ty = Math.max(groundAtRoot + 0.015 - sinkFrac * 0.035, ty);
       }
 
@@ -364,26 +401,28 @@ export class ChristmasTree {
       scatterPos[i3 + 2] = gal.z;
 
       const pick = Math.random();
-      if (u < 0.22 && pick < 0.42) {
-        // Deeper bronze-amber tones at exposed base for stronger contrast over the warm snow pool
-        tempColor.copy(cBronze).lerp(cAmber, Math.random() * 0.55);
-      } else if (pick < 0.45) {
-        tempColor.copy(cAmber).lerp(cLightGold, Math.random() * 0.35);
-      } else if (pick < 0.76) {
-        tempColor.copy(cLightGold).lerp(cAmber, Math.random() * 0.35);
+      if (ty < tree.foliageBottomY + 0.25 && pick < 0.48) {
+        tempColor.copy(cBronze).lerp(cAmber, Math.random() * 0.52);
+      } else if (pick < 0.48) {
+        tempColor.copy(cAmber).lerp(cBronze, Math.random() * 0.35);
+      } else if (pick < 0.74) {
+        tempColor.copy(cLightGold).lerp(cAmber, Math.random() * 0.45);
       } else {
-        tempColor.copy(cBronze).lerp(cAmber, Math.random() * 0.38);
+        tempColor.copy(cBronze).lerp(cAmber, Math.random() * 0.35);
       }
 
-      // Rich warm wood-amber core; slightly softer luminance near apex so teal crown blends poetically around it
-      const spineBoost = 0.88 + (1.0 - radialFrac) * 0.22;
-      colors[i3] = Math.min(1.0, tempColor.r * spineBoost);
-      colors[i3 + 1] = Math.min(1.0, tempColor.g * spineBoost);
-      colors[i3 + 2] = Math.min(1.0, tempColor.b * spineBoost);
+      // Restrained wood-amber tone so trunk reads softly through foliage and NEVER shines brighter than leaves
+      const toneCap = 0.68 + (1.0 - radialFrac) * 0.14;
+      colors[i3] = tempColor.r * toneCap;
+      colors[i3 + 1] = tempColor.g * toneCap;
+      colors[i3 + 2] = tempColor.b * toneCap;
 
-      sizes[i] = (u < 0.22 ? 1.95 : 1.72) + Math.random() * 1.0;
-      const baseAlpha = (u < 0.22 ? 0.90 : 0.84) - u * 0.16;
-      alphas[i] = Math.min(0.98, baseAlpha + Math.random() * 0.12);
+      sizes[i] = (ty < tree.foliageBottomY + 0.18 ? 1.85 : 1.55) + Math.random() * 0.85;
+
+      // Exposed 8% root stub stays grounded while trunk inside foliage softens gracefully via tree.trunkOpacity
+      const isExposedBase = ty < tree.foliageBottomY + 0.12;
+      const localWeight = isExposedBase ? 1.38 : (0.98 - u * 0.18);
+      alphas[i] = localWeight * (0.85 + Math.random() * 0.15);
       phases[i] = Math.random();
     }
 
@@ -403,9 +442,10 @@ export class ChristmasTree {
         uMorph: { value: 0 },
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
-        uMinSize: { value: 1.5 },
-        uMaxSize: { value: 2.85 },
+        uMinSize: { value: 1.35 },
+        uMaxSize: { value: 2.55 },
         uIsTrunk: { value: 1.0 },
+        uOpacityScale: { value: tree.trunkOpacity },
       },
       transparent: true,
       depthWrite: false,
@@ -414,16 +454,13 @@ export class ChristmasTree {
 
     this.trunkPoints = new THREE.Points(geometry, this.trunkMaterial);
     this.trunkPoints.frustumCulled = false;
-    // Rendered right after translucent foliage (still depth-tested against opaque ornaments!)
-    // so the amber-orange trunk stays continuously visible through the foliage from every rotation angle
+    // Soft translucent core visible gently through the foliage from any rotation angle without overpowering leaves
     this.trunkPoints.renderOrder = 2;
     this.trunkPoints.userData.hideInBloom = true;
     this.group.add(this.trunkPoints);
   }
 
   _buildInstancedOrnaments() {
-    // Stage 2: 170 baubles (95 red #c4141f + 75 gold #c9970f) & 35 small golden cubes
-    // InstancedMesh, MeshStandardMaterial, metalness 0.6, roughness 0.3, NOT blooming
     const baubleGeo = new THREE.SphereGeometry(0.095, 16, 14);
     const redMat = new THREE.MeshStandardMaterial({
       color: COLORS.baubleRed,
@@ -447,12 +484,10 @@ export class ChristmasTree {
     this.goldBaubles = new THREE.InstancedMesh(baubleGeo, goldMat, TREE_CONFIG.goldBaubleCount);
     this.goldCubes = new THREE.InstancedMesh(cubeGeo, cubeMat, TREE_CONFIG.goldCubeCount);
 
-    // Baubles strictly in lower 3/4 (u in [0.02, 0.74]), size jitter +/-25%, near cone surface, clear of trunk
-    this.redBaubleData = this._generateOrnamentData(TREE_CONFIG.redBaubleCount, 0.02, 0.74, 0.0, false);
-    this.goldBaubleData = this._generateOrnamentData(TREE_CONFIG.goldBaubleCount, 0.03, 0.74, 1.35, false);
-
-    // 35 golden cubes primarily in lower half (u in [0.02, 0.52]), random static rotation
-    this.cubeData = this._generateOrnamentData(TREE_CONFIG.goldCubeCount, 0.02, 0.52, 2.5, true);
+    // Positions computed automatically from tree.foliageBottomY, tree.topY, and tree.baseRadius
+    this.redBaubleData = this._generateOrnamentData(TREE_CONFIG.redBaubleCount, 0.03, 0.74, 0.0, false);
+    this.goldBaubleData = this._generateOrnamentData(TREE_CONFIG.goldBaubleCount, 0.04, 0.74, 1.35, false);
+    this.cubeData = this._generateOrnamentData(TREE_CONFIG.goldCubeCount, 0.03, 0.52, 2.5, true);
 
     this.redBaubles.frustumCulled = false;
     this.goldBaubles.frustumCulled = false;
@@ -466,21 +501,20 @@ export class ChristmasTree {
 
   _generateOrnamentData(count, minU, maxU, angleOffset, isCube) {
     const data = [];
-    const yMin = TREE_CONFIG.foliageBottomY;
-    const foliageHeight = TREE_CONFIG.foliageTopY - yMin;
-    const trunkSpanY = TREE_CONFIG.trunkTopY - TREE_CONFIG.trunkBottomY;
+    const yMin = tree.foliageBottomY;
+    const foliageHeight = tree.topY - yMin;
+    const trunkTopY = tree.topY - 0.02;
+    const trunkSpanY = trunkTopY - TREE_CONFIG.trunkBottomY;
     const scatterRadius = TREE_CONFIG.scatterRadius * 0.92;
 
     const a = (1.0 - minU) * (1.0 - minU);
     const b = (1.0 - maxU) * (1.0 - maxU);
 
     for (let i = 0; i < count; i++) {
-      // Cone-area-stratified height sampling for even distribution across lower 3/4 (or lower half for cubes)
       const stratT = (i + 0.5) / count;
       const u = 1.0 - Math.sqrt(Math.max(0, a - stratT * (a - b)));
       const y = yMin + u * foliageHeight;
 
-      // Golden-angle spiral spacing prevents clumping across the trunk silhouette
       const angle = angleOffset + i * 2.399963 + (Math.random() - 0.5) * 0.24;
       const coneR = getTieredConeRadius(u, angle);
 
@@ -488,11 +522,13 @@ export class ChristmasTree {
       const minClearR = getTrunkRadiusAt(uTrunk, angle) + 0.48;
       const radius = Math.max(minClearR, coneR * (0.86 + Math.random() * 0.14));
 
-      const treePos = new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+      const tx = Math.cos(angle) * radius;
+      const tz = Math.sin(angle) * radius;
+      const safeY = Math.max(getSnowMoundHeight(tx, tz) + 0.22, y);
+      const treePos = new THREE.Vector3(tx, safeY, tz);
       const scatterPos = sampleGalaxyPoint(new THREE.Vector3(), scatterRadius);
 
-      // +/-25% size jitter around nominal scale (with gentle natural shrink near upper edge of 3/4 band)
-      const jitter = 0.75 + Math.random() * 0.50; // exact 1.0 +/- 0.25
+      const jitter = 0.75 + Math.random() * 0.50;
       const heightNorm = (u - minU) / Math.max(maxU - minU, 0.001);
       const scale = isCube
         ? jitter * (0.95 - 0.15 * heightNorm)
@@ -520,23 +556,20 @@ export class ChristmasTree {
   }
 
   /**
-   * Stage 2: ONE continuous thin golden spiral ribbon (#ffd85a, ~4.5 turns, thicker toward bottom).
-   * Built as 32 seamlessly abutting tapered tube arcs so it is 100% continuous in TREE,
-   * scatters apart cleanly in EXPLODE, and reassembles back to exact original coordinates.
-   * Enabled on BLOOM_LAYER for selective bloom.
+   * Single continuous tapered golden spiral ribbon auto-computed from `tree.foliageBottomY`,
+   * `tree.topY`, and `tree.baseRadius`.
    */
   _buildTaperedSpiralRibbon() {
-    const turns = TREE_CONFIG.ribbonTurns; // 4.5 turns
-    const yMin = TREE_CONFIG.foliageBottomY + 0.15;
-    const yMax = TREE_CONFIG.foliageTopY - 0.12;
+    const turns = TREE_CONFIG.ribbonTurns;
+    const yMin = tree.foliageBottomY + 0.14;
+    const yMax = tree.topY - 0.12;
     const spanY = yMax - yMin;
-    const baseRadius = TREE_CONFIG.baseRadius;
+    const baseRadius = tree.baseRadius;
 
-    // Sample smooth spiral path from bottom (s=0) to top (s=1), hugging closely outside the 8-tier cone
     const sampleCount = 280;
     const curvePts = [];
     for (let i = 0; i <= sampleCount; i++) {
-      const s = i / sampleCount; // 0 = bottom, 1 = top
+      const s = i / sampleCount;
       const angle = s * turns * Math.PI * 2.0;
       const y = yMin + s * spanY;
       const radius = baseRadius * Math.pow(1.0 - s * 0.94, 0.94) * 0.96 + 0.06;
@@ -545,8 +578,8 @@ export class ChristmasTree {
 
     const curve = new THREE.CatmullRomCurve3(curvePts);
     const totalRings = 256;
-    const chunkCount = 32; // 32 abutting arcs (8 segments each)
-    const ringsPerChunk = totalRings / chunkCount; // 8
+    const chunkCount = 32;
+    const ringsPerChunk = totalRings / chunkCount;
     const radialSegments = 8;
 
     const frames = curve.computeFrenetFrames(totalRings, false);
@@ -567,8 +600,6 @@ export class ChristmasTree {
 
     for (let c = 0; c < chunkCount; c++) {
       const startRing = c * ringsPerChunk;
-      const endRing = startRing + ringsPerChunk; // inclusive: seamlessly touches next chunk at uMorph=0!
-
       const midIdx = Math.min(totalRings, startRing + Math.floor(ringsPerChunk * 0.5));
       const midCenter = centerPts[midIdx];
       sampleGalaxyPoint(galTarget, TREE_CONFIG.scatterRadius * 0.95);
@@ -580,7 +611,7 @@ export class ChristmasTree {
       const localRingCount = ringsPerChunk + 1;
       for (let lr = 0; lr < localRingCount; lr++) {
         const rIdx = startRing + lr;
-        const s = rIdx / totalRings; // 0 = bottom (thickest), 1 = top (thinnest)
+        const s = rIdx / totalRings;
         const tubeR =
           TREE_CONFIG.ribbonBottomRadius * (1.0 - s) +
           TREE_CONFIG.ribbonTopRadius * s;
@@ -633,7 +664,7 @@ export class ChristmasTree {
       vertexShader: RIBBON_VERTEX_SHADER,
       fragmentShader: RIBBON_FRAGMENT_SHADER,
       uniforms: {
-        uColor: { value: new THREE.Color(COLORS.ribbonGold) }, // #ffd85a
+        uColor: { value: new THREE.Color(COLORS.ribbonGold) },
         uMorph: { value: 0 },
         uTime: { value: 0 },
       },
@@ -644,21 +675,15 @@ export class ChristmasTree {
 
     this.ribbonMesh = new THREE.Mesh(geometry, this.ribbonMaterial);
     this.ribbonMesh.frustumCulled = false;
-    // Selective bloom ONLY on ribbon & topper star
     this.ribbonMesh.layers.enable(BLOOM_LAYER);
     this.group.add(this.ribbonMesh);
   }
 
-  /**
-   * Stage 2: Elongated pale-gold diamond topper star encircled by a thin circular halo ring.
-   * Enabled on BLOOM_LAYER for selective bloom.
-   */
   _buildTopperStarAndHalo() {
     this.topperGroup = new THREE.Group();
-    this.topperBaseY = TREE_CONFIG.foliageTopY + 0.28;
+    this.topperBaseY = tree.topY + 0.28;
     this.topperGroup.position.set(0, this.topperBaseY, 0);
 
-    // Pale-gold elongated diamond (unlit luminous shader/basic so it blooms evenly without blowing out)
     const diamondColor = new THREE.Color(COLORS.starPaleGold).multiplyScalar(1.32);
     this.topperMaterial = new THREE.MeshBasicMaterial({
       color: diamondColor,
@@ -668,11 +693,10 @@ export class ChristmasTree {
 
     const diamondGeo = new THREE.OctahedronGeometry(0.22, 0);
     this.topperStar = new THREE.Mesh(diamondGeo, this.topperMaterial);
-    this.topperStar.scale.set(0.54, 1.62, 0.54); // Crisp elongated vertical diamond
+    this.topperStar.scale.set(0.54, 1.62, 0.54);
     this.topperStar.layers.enable(BLOOM_LAYER);
     this.topperGroup.add(this.topperStar);
 
-    // Thin circular golden halo ring encircling the diamond
     const haloColor = new THREE.Color(COLORS.starHaloGold).multiplyScalar(1.16);
     this.haloMaterial = new THREE.MeshBasicMaterial({
       color: haloColor,
@@ -698,12 +722,10 @@ export class ChristmasTree {
       const item = data[i];
       dummy.position.lerpVectors(item.treePos, item.scatterPos, morph);
 
-      // Zero jitter at morph=0 except ultra-subtle breath, smooth galaxy float at morph=1
       const floatAmp = 0.008 + 0.18 * morph;
       dummy.position.y += Math.sin(elapsedTime * 1.15 + item.phase) * floatAmp;
       dummy.position.x += Math.cos(elapsedTime * 0.8 + item.phase) * floatAmp * 0.45;
 
-      // Preserve exact static rotation in TREE, gently tumble when exploded
       dummy.rotation.set(
         item.baseRot.x + elapsedTime * item.rotSpeed.x * morph,
         item.baseRot.y + elapsedTime * item.rotSpeed.y * morph,
@@ -730,11 +752,11 @@ export class ChristmasTree {
 
     this.trunkMaterial.uniforms.uMorph.value = morph;
     this.trunkMaterial.uniforms.uTime.value = elapsedTime;
+    this.trunkMaterial.uniforms.uOpacityScale.value = tree.trunkOpacity;
 
     this.ribbonMaterial.uniforms.uMorph.value = morph;
     this.ribbonMaterial.uniforms.uTime.value = elapsedTime;
 
-    // Topper drifts gracefully upward-outward during EXPLODE and returns cleanly in TREE
     const topperFade = Math.max(0.0, 1.0 - morph * 1.35);
     this.topperMaterial.opacity = topperFade;
     this.haloMaterial.opacity = topperFade * 0.92;
@@ -745,7 +767,6 @@ export class ChristmasTree {
       -morph * 0.8
     );
     this.topperStar.rotation.y = elapsedTime * 0.55;
-    // Counter-rotate halo Y so the thin circular ring always reads cleanly circular around the diamond from any rotation angle
     this.topperHalo.rotation.set(0.12, -worldRotY, elapsedTime * 0.35);
 
     this._updateInstancedGroup(this.redBaubles, this.redBaubleData, morph, elapsedTime);
