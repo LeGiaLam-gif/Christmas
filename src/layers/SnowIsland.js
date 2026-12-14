@@ -61,23 +61,22 @@ function smoothstep(edge0, edge1, x) {
 }
 
 // ============================================================================
-// 12 Organic Wind-Elongated Irregular Snow Mounds (width 0.15-0.40R, height 0.04-0.09R)
-// + 4 Shallow Wind-Scooped Hollows
+// Gentle Flowing Snow Waves (zero circular hollows/craters — broad smooth winter snowdrifts)
 // ============================================================================
 const MOUND_SPECS = [
-  // { x, z, rx (major/minor radii in 0.15-0.40R), rz, rot (rad), h (0.04-0.09R) }
-  { x: -0.92, z:  0.54, rx: 0.40, rz: 0.28, rot:  0.42, h: 0.086 },
-  { x:  0.84, z:  0.66, rx: 0.39, rz: 0.25, rot: -0.35, h: 0.082 },
-  { x:  0.08, z:  1.06, rx: 0.40, rz: 0.24, rot:  0.14, h: 0.072 },
-  { x: -1.24, z: -0.20, rx: 0.36, rz: 0.23, rot:  0.85, h: 0.076 },
-  { x:  1.22, z: -0.30, rx: 0.38, rz: 0.25, rot: -0.68, h: 0.084 },
-  { x: -0.56, z: -0.96, rx: 0.40, rz: 0.27, rot: -0.25, h: 0.082 },
-  { x:  0.64, z: -0.92, rx: 0.36, rz: 0.24, rot:  0.38, h: 0.078 },
-  { x: -0.46, z:  0.56, rx: 0.28, rz: 0.19, rot:  0.52, h: 0.056 },
-  { x:  0.48, z:  0.34, rx: 0.24, rz: 0.16, rot: -0.46, h: 0.046 },
-  { x: -0.96, z:  0.98, rx: 0.30, rz: 0.20, rot:  0.62, h: 0.058 },
-  { x:  1.02, z:  0.18, rx: 0.31, rz: 0.20, rot: -0.22, h: 0.064 },
-  { x:  0.04, z: -0.56, rx: 0.33, rz: 0.21, rot:  0.18, h: 0.060 },
+  // Broad gentle rolling snow swells merging smoothly across the snow apron
+  { x: -0.96, z:  0.48, rx: 0.56, rz: 0.42, rot:  0.35, h: 0.082 },
+  { x:  0.90, z:  0.58, rx: 0.54, rz: 0.40, rot: -0.32, h: 0.078 },
+  { x:  0.06, z:  1.04, rx: 0.58, rz: 0.38, rot:  0.12, h: 0.066 },
+  { x: -1.24, z: -0.24, rx: 0.50, rz: 0.36, rot:  0.75, h: 0.072 },
+  { x:  1.22, z: -0.32, rx: 0.52, rz: 0.38, rot: -0.62, h: 0.076 },
+  { x: -0.58, z: -0.96, rx: 0.56, rz: 0.42, rot: -0.22, h: 0.074 },
+  { x:  0.66, z: -0.92, rx: 0.52, rz: 0.38, rot:  0.34, h: 0.070 },
+  { x: -0.48, z:  0.52, rx: 0.42, rz: 0.32, rot:  0.48, h: 0.044 },
+  { x:  0.50, z:  0.32, rx: 0.40, rz: 0.30, rot: -0.42, h: 0.040 },
+  { x: -0.98, z:  0.96, rx: 0.44, rz: 0.32, rot:  0.55, h: 0.048 },
+  { x:  1.02, z:  0.18, rx: 0.46, rz: 0.34, rot: -0.20, h: 0.052 },
+  { x:  0.04, z: -0.56, rx: 0.46, rz: 0.34, rot:  0.16, h: 0.048 },
 ].map((m) => ({
   cx: m.x * R,
   cz: m.z * R,
@@ -86,21 +85,6 @@ const MOUND_SPECS = [
   cosR: Math.cos(m.rot),
   sinR: Math.sin(m.rot),
   h: m.h * R,
-}));
-
-const HOLLOW_SPECS = [
-  { x: -0.22, z:  0.84, rx: 0.36, rz: 0.24, rot:  0.25, h: 0.046 },
-  { x:  0.60, z:  1.10, rx: 0.34, rz: 0.22, rot: -0.40, h: 0.042 },
-  { x: -0.86, z: -0.56, rx: 0.39, rz: 0.26, rot:  0.65, h: 0.050 },
-  { x:  0.86, z: -0.44, rx: 0.32, rz: 0.21, rot: -0.52, h: 0.040 },
-].map((h) => ({
-  cx: h.x * R,
-  cz: h.z * R,
-  invRx2: 1.0 / (h.rx * R * h.rx * R),
-  invRz2: 1.0 / (h.rz * R * h.rz * R),
-  cosR: Math.cos(h.rot),
-  sinR: Math.sin(h.rot),
-  h: h.h * R,
 }));
 
 // ============================================================================
@@ -159,9 +143,8 @@ function sampleSnowField(x, z) {
   const wx = x + gradientNoise2D((x / R) * 1.8 + 4.1, (z / R) * 1.8 - 2.3) * 0.11 * R;
   const wz = z + gradientNoise2D((x / R) * 1.8 - 3.7, (z / R) * 1.8 + 5.2) * 0.11 * R;
 
-  // 2. 12 irregular wind-elongated snow mounds + mound-foot cavity ring
+  // 2. Smooth broad rolling snow swells (zero circular hollows/craters)
   let moundSum = 0.0;
-  let footMask = 0.0;
   for (let i = 0; i < MOUND_SPECS.length; i++) {
     const m = MOUND_SPECS[i];
     const dx = wx - m.cx;
@@ -173,53 +156,27 @@ function sampleSnowField(x, z) {
       const u = 1.0 - normR2;
       moundSum += u * u * u * m.h;
     }
-    if (normR2 > 0.32 && normR2 < 1.75) {
-      const distNorm = Math.sqrt(normR2);
-      const ring = Math.exp(-Math.pow((distNorm - 0.94) / 0.24, 2.0)) * 0.72;
-      if (ring > footMask) footMask = ring;
-    }
   }
 
-  // 3. 4 wind-scooped hollows
-  let hollowSum = 0.0;
-  let hollowMask = 0.0;
-  for (let i = 0; i < HOLLOW_SPECS.length; i++) {
-    const h = HOLLOW_SPECS[i];
-    const dx = wx - h.cx;
-    const dz = wz - h.cz;
-    const lx = dx * h.cosR - dz * h.sinR;
-    const lz = dx * h.sinR + dz * h.cosR;
-    const normR2 = lx * lx * h.invRx2 + lz * lz * h.invRz2;
-    if (normR2 < 1.0) {
-      const u = 1.0 - normR2;
-      hollowSum += u * u * u * h.h;
-      const hm = u * u;
-      if (hm > hollowMask) hollowMask = hm;
-    }
-  }
-
-  // 4. Curved wind-blown snow streaks (sastrugi ridges & troughs)
+  // 3. Soft flowing wind-blown snow ripples (gentle continuous waves, no pits)
   const qx = x / R;
   const qz = z / R;
-  const flow1 = qx * 2.7 + qz * 1.4 + 0.48 * Math.sin(qz * 2.0 - 0.6);
-  const flow2 = qx * 1.5 - qz * 2.3 + 0.36 * Math.cos(qx * 1.8 + 0.8);
-  const s1 = 0.5 + 0.5 * Math.sin(flow1);
-  const streak1 = s1 * s1 - 0.38;
-  const streak2 = Math.sin(flow2 * 1.3 + 1.1) * 0.55;
-  const windEnv = Math.sin(Math.PI * t);
-  const wind = (streak1 * 0.024 + streak2 * 0.011) * R * windEnv;
+  const flow1 = qx * 2.2 + qz * 1.15 + 0.42 * Math.sin(qz * 1.7 - 0.5);
+  const flow2 = qx * 1.3 - qz * 1.9 + 0.32 * Math.cos(qx * 1.5 + 0.7);
+  const wind = (Math.sin(flow1) * 0.018 + Math.sin(flow2 * 1.2 + 1.0) * 0.010) * R * Math.sin(Math.PI * t);
 
-  // Gentle organic pillow undulation connecting all drifts cohesively
-  const softBed = gradientNoise2D(qx * 1.35 + 2.1, qz * 1.35 - 1.5) * 0.024 * R * windEnv;
+  // Broad organic pillow undulation connecting all drifts smoothly
+  const softBed = gradientNoise2D(qx * 1.15 + 2.1, qz * 1.15 - 1.5) * 0.022 * R * Math.sin(Math.PI * t);
 
   // Fade relief smoothly near outer rim so the outer wavy lip stays 100% clean
   const edgeFade = 1.0 - smoothstep(0.84, 1.0, t);
   // Zero relief right at exact trunk center (0, 0) so trunk anchor stays fixed at -3.56
-  const centerHold = smoothstep(0.06, 0.22, t);
-  const bumpH = ((moundSum - hollowSum) * edgeFade + wind + softBed) * centerHold;
+  const centerHold = smoothstep(0.06, 0.24, t);
+  const bumpH = (moundSum * edgeFade + wind + softBed) * centerHold;
 
-  const windDip = Math.max(0.0, Math.min(1.0, -wind / (0.024 * R))) * 0.52;
-  const cavityAO = Math.max(0.0, Math.min(1.0, Math.max(hollowMask, Math.max(footMask, windDip)) * edgeFade * centerHold));
+  // Ultra-subtle shading only in broad gentle wave troughs (zero dark crater rings!)
+  const windDip = Math.max(0.0, Math.min(1.0, -(wind + softBed) / (0.045 * R))) * 0.45;
+  const cavityAO = windDip * edgeFade * centerHold;
 
   return { baseH, bumpH, cavityAO, t };
 }
@@ -432,10 +389,10 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
 
     vec4 hmCenter = textureLod(uHeightMap, P.xz * uInvMapSpan + 0.5, 0.0);
 
-    // 1. Macro surface normal (per-pixel heightmap normal on top cap, seamlessly blended to rolled lip normal)
+    // 1. Silky smooth macro surface normal (per-pixel heightmap normal on top cap, seamlessly blended to rolled lip normal)
     vec3 baseN = normalize(vLocalNormal);
     if (topWeight > 0.002) {
-      float eps = 0.030 * uR;
+      float eps = 0.045 * uR;
       float hL = sampleSnowHeight(P.xz - vec2(eps, 0.0));
       float hR = sampleSnowHeight(P.xz + vec2(eps, 0.0));
       float hD = sampleSnowHeight(P.xz - vec2(0.0, eps));
@@ -444,9 +401,9 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
       baseN = normalize(mix(baseN, heightN, topWeight));
     }
 
-    // 2. High-frequency granular snow bump for soft powdery tactility
+    // 2. Delicate velvety powdery snow grain (smooth normals without rough blotches)
     vec2 grainDelta = evalSnowGrainDelta(P);
-    float grainStrength = mix(0.07, 0.24, topWeight) * (1.0 - tuckFrac * 0.6);
+    float grainStrength = mix(0.03, 0.085, topWeight) * (1.0 - tuckFrac * 0.6);
     vec3 N = normalize(baseN + vec3(grainDelta.x, 0.0, grainDelta.y) * grainStrength);
 
     // 3. Virtual local tree light diffuse with smoothstep(0.05, 0.6) contrast curve
@@ -472,7 +429,7 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     }
 
     // 5. Soft contact shadows (trunk base + registered gift boxes) & subtle dappled foliage shadow
-    float trunkShadow = 1.0 - 0.54 * exp(-(radialDist * radialDist) / ((0.145 * uR) * (0.145 * uR)));
+    float trunkShadow = 1.0 - 0.28 * exp(-(radialDist * radialDist) / ((0.135 * uR) * (0.135 * uR)));
     float giftShadow = 1.0;
     for (int i = 0; i < MAX_GIFT_SHADOWS; i++) {
       if (i >= uGiftCount) break;
@@ -487,24 +444,23 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     float litFactor = diff * shadowVis * trunkShadow * giftShadow * foliageDapple;
 
     // 6. Warm-to-cool snow color palette:
-    //    Near trunk lit: #ffe2b0 -> Far lit: #b9cdec (warm falls off to 0 at 1.3R)
-    //    Unlit & shadow: #3c5585 (rich winter blue, never grey or black)
+    //    Near trunk lit: #ffe2b0 -> Far lit: #b9cdec (smooth even golden falloff to 1.3R)
+    //    Unlit & shadow: #7f9bc8 (airy winter powder-blue, never harsh dark blotches)
     float warmRange = max(0.2, uLightRange) * uR;
-    float warmT = 1.0 - smoothstep(0.06 * uR, warmRange, radialDist);
-    warmT = pow(warmT, 1.15);
-    vec3 warmCol = uWarmLitColor * (0.94 + 0.14 * uLightBreath);
-    vec3 litColor = mix(uCoolLitColor * 1.04, warmCol * 1.08, warmT);
+    float warmT = 1.0 - smoothstep(0.04 * uR, warmRange, radialDist);
+    warmT = pow(warmT, 1.05);
+    vec3 warmCol = uWarmLitColor * (0.96 + 0.12 * uLightBreath);
+    vec3 litColor = mix(uCoolLitColor * 1.02, warmCol * 1.08, warmT);
 
-    // Seamless transition on rolled drip & deep underside recess meeting rock (#2c4268)
-    vec3 shadowBase = mix(uShadowColor, uShadowColor * 0.86, smoothstep(0.35, 1.0, lipFrac));
-    shadowBase = mix(shadowBase, uUnderRockColor, tuckFrac * 0.82);
+    // Rolled snow overhang transitions gracefully through #7f9bc8 into deeper twilight blue under the lip
+    vec3 shadowBase = mix(uShadowColor, uShadowColor * 0.72, smoothstep(0.28, 1.0, lipFrac));
+    shadowBase = mix(shadowBase, uUnderRockColor, tuckFrac * 0.85);
 
     vec3 surfaceCol = mix(shadowBase, litColor, litFactor);
 
-    // 7. Extra 20% darkening in hollows, wind troughs, and feet of snow mounds (tinted cool blue)
-    float cavityAO = hmCenter.b * topWeight * min(1.2, uBumpHeight);
-    surfaceCol *= (1.0 - 0.20 * cavityAO);
-    surfaceCol = mix(surfaceCol, uShadowColor * 0.82, cavityAO * 0.16);
+    // 7. Gentle wave-trough shading (subtle cool tint, zero dark craters)
+    float cavityAO = hmCenter.b * topWeight * min(1.0, uBumpHeight);
+    surfaceCol *= (1.0 - 0.12 * cavityAO);
 
     // 8. Continuous thin bright rim highlight (#9fc4ff) along outer snow perimeter to separate from dark sky
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
@@ -745,7 +701,7 @@ export class SnowIsland {
           const n1 = 0.5 + 0.5 * gradientNoise2D((x / R) * 6.8 + 3.1, (z / R) * 6.8 - 2.4);
           const n2 = 0.5 + 0.5 * gradientNoise2D((x / R) * 14.2 - 4.7, (z / R) * 14.2 + 6.2);
           const blotch = smoothstep(0.34, 0.76, boughs * 0.42 + n1 * 0.38 + n2 * 0.20);
-          foliageDapple = 1.0 - blotch * ringMask * 0.24;
+          foliageDapple = 1.0 - blotch * ringMask * 0.14;
         }
 
         const idx = (iz * MAP_SIZE + ix) * 4;
@@ -913,7 +869,7 @@ export class SnowIsland {
 
         uWarmLitColor: { value: new THREE.Color(0xffe2b0) },
         uCoolLitColor: { value: new THREE.Color(0xb9cdec) },
-        uShadowColor: { value: new THREE.Color(0x3c5585) },
+        uShadowColor: { value: new THREE.Color(0x7f9bc8) },
         uRimColor: { value: new THREE.Color(0x9fc4ff) },
         uUnderRockColor: { value: new THREE.Color(0x2c4268) },
       },
@@ -1426,8 +1382,8 @@ export class SnowIsland {
       contactShadows.push({
         x: gx,
         z: gz,
-        radius: Math.max(g.w, g.d) * 0.85,
-        strength: 0.56,
+        radius: Math.max(g.w, g.d) * 0.82,
+        strength: 0.42,
       });
     }
 

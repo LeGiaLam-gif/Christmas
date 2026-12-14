@@ -245,10 +245,10 @@ export const snow = {
   lightHeight: 0.55,
   // Tầm lan của ánh vàng ấm #ffe2b0 từ gốc cây ra ngoài (tính theo bội số R; hết ấm ở 1.3R)
   lightRange: 1.3,
-  // Hệ số độ cao của 12 gò tuyết nhỏ, vệt gió thổi và chỗ trũng trên mặt đảo (1.0 = chuẩn)
-  bumpHeight: 1.0,
-  // Độ đậm của bóng đổ mềm từ 16 bước dò gò tuyết về phía đèn (0.0 = tắt bóng, 1.0 = bóng tối đa)
-  shadowStrength: 0.85,
+  // Hệ số độ cao gợn sóng mặt tuyết (đã giảm 50% từ 1.0 -> 0.5 để mặt tuyết thoải mượt, không có hố sâu)
+  bumpHeight: 0.5,
+  // Độ đậm bóng đổ mềm từ 16 bước dò gò tuyết (đã giảm 50% từ 0.85 -> 0.425, bóng xanh dịu #7f9bc8)
+  shadowStrength: 0.425,
   // Độ tương phản sáng/tối quanh ngưỡng smoothstep(0.05, 0.6) (1.0 = chuẩn; >1 gắt hơn; <1 dịu hơn)
   contrast: 1.0,
   // Cường độ các điểm tuyết lấp lánh nhỏ (sáng mạnh ở mặt được chiếu, gần tắt trong bóng)
