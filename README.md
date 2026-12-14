@@ -148,7 +148,26 @@ Toàn bộ thông số tùy chỉnh đều tập trung tại **[src/config.js](.
 | `tree.bottomDensity` | `3.0` | Hệ số dồn hạt vào 1/3 đáy tán (`1.0` = không dồn; `2.0–3.5` = phần đáy dày đầy đặn). |
 | `tree.trunkOpacity` | `0.44` | Độ rõ của thân cây xuyên qua tán (`0.3–0.55` thấy mờ tự nhiên, không chói hơn tán lá). |
 
-#### 2. Bật/tắt chi tiết nền tuyết (`export const snow`)
+#### 2. Chỉnh tỉ lệ cây / không gian mặc định & Zoom ở UI 1 (`export const treeView`)
+- **Thao tác phóng to / thu nhỏ không gian ngay trên màn chính (`TREE`):**
+  - **Máy tính:** Lăn **con lăn chuột / trackpad** lên–xuống, hoặc dùng phím **`+` / `-`** (phím **`0`** để trả về mặc định).
+  - **Điện thoại / màn cảm ứng:** **Chụm / tách 2 ngón tay** để thu nhỏ / phóng to.
+- **Chỉnh tỉ lệ mặc định trong `src/config.js` (`export const treeView`):**
+  - **Muốn cây to hơn mặc định:** tăng `treeView.defaultZoom` (VD `1.0` → `1.15`) hoặc nới rộng khoảng `safeTopPct`–`safeBottomPct` (VD `0.18`–`0.86`).
+  - **Muốn không gian rộng hơn mặc định (cây gọn hơn):** giảm `treeView.defaultZoom` (VD `1.0` → `0.85`) hoặc thu gọn `safeTopPct`–`safeBottomPct` (VD `0.25`–`0.78`).
+
+| Tham số trong `src/config.js` | Giá trị hiện tại | Tác dụng & Gợi ý điều chỉnh |
+| :--- | :---: | :--- |
+| `treeView.defaultZoom` | `1.0` | Tỉ lệ phóng mặc định (`> 1.0`: cây to hơn; `< 1.0`: không gian bầu trời sao rộng hơn). |
+| `treeView.minZoom` / `maxZoom` | `0.65` / `1.85` | Giới hạn thu nhỏ tối đa và phóng to tối đa khi người dùng zoom ở UI 1. |
+| `treeView.wheelSensitivity` | `0.0011` | Độ nhạy cuộn chuột (tăng để zoom nhanh hơn, giảm để zoom mịn chậm hơn). |
+| `treeView.zoomSmoothness` | `7.5` | Độ mượt nội suy camera khi zoom (`6–10` cho cảm giác trôi êm). |
+| `treeView.safeTopPct` / `safeBottomPct` | `0.22` / `0.82` | Vùng dọc (tính theo % chiều cao màn hình) mà cây + quầng sao + đảo tuyết tự canh khung vào. |
+| `treeView.safeSidePct` | `0.05` | Lề ngang an toàn mỗi bên trái/phải (5% mỗi mép). |
+| `treeView.cameraPitchDeg` | `7.2` | Góc nhìn chúc xuống của camera (độ; tăng để thấy rộng mặt trên đảo tuyết hơn). |
+| `treeView.fov` | `44` | Góc mở ống kính dọc của màn `TREE` (độ; tăng = phối cảnh không gian rộng sâu hơn). |
+
+#### 3. Bật/tắt chi tiết nền tuyết (`export const snow`)
 | Tham số trong `src/config.js` | Giá trị hiện tại | Tác dụng |
 | :--- | :---: | :--- |
 | `snow.footprints` | `true` | `true` / `false` để bật/tắt hàng dấu chân mờ từ góc trái đi tới gốc cây. |

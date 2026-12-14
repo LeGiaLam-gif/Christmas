@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLORS, SNOW_CONFIG, TREE_CONFIG } from '../config.js';
+import { COLORS, SNOW_CONFIG, TREE_CONFIG, treeView } from '../config.js';
 
 const SPACE_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -69,14 +69,15 @@ export function getSnowMoundHeight(x = 0, z = 0) {
   return SNOW_CONFIG.groundY + getSnowTerrainOffset(x, z);
 }
 
-// Safe-zone NDC limits for TREE auto-framing:
-// Vertical 22%..82% from top -> ndcY in [-0.64, +0.56]
-// Horizontal >= 5% margin on each side -> |ndcX| <= 0.90
-const TREE_SAFE_TOP_NDC = 1.0 - 2.0 * 0.22;    // +0.56
-const TREE_SAFE_BOTTOM_NDC = 1.0 - 2.0 * 0.82; // -0.64
-const TREE_SAFE_CENTER_NDC = (TREE_SAFE_TOP_NDC + TREE_SAFE_BOTTOM_NDC) * 0.5; // -0.04
-const TREE_SAFE_MAX_ABS_X = 1.0 - 2.0 * 0.05;  // 0.90
-const TREE_PITCH_SLOPE = 1.65 / 13.0;          // Preserves natural gentle downward perspective (~7.2 deg)
+// Safe-zone NDC limits & pitch derived dynamically from config.js `treeView`
+function getTreeViewLimits() {
+  const topNdc = 1.0 - 2.0 * treeView.safeTopPct;
+  const bottomNdc = 1.0 - 2.0 * treeView.safeBottomPct;
+  const centerNdc = (topNdc + bottomNdc) * 0.5;
+  const maxAbsX = 1.0 - 2.0 * treeView.safeSidePct;
+  const pitchSlope = Math.tan((treeView.cameraPitchDeg * Math.PI) / 180);
+  return { topNdc, bottomNdc, centerNdc, maxAbsX, pitchSlope };
+}
 
 /**
  * Manages WebGLRenderer, radial night backdrop, FogExp2, lights, and dual camera poses:
@@ -117,16 +118,22 @@ export class SceneManager {
     this.scene.background = this._curEdge;
     this.scene.fog = new THREE.FogExp2(COLORS.bgNightEdge, COLORS.fogNightDensity);
 
-    this.camera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
-    this._probeCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
+    this.camera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 180);
+    this._probeCamera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 180);
     this._legacyCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 180);
 
-    // Dual poses: legacy (EXPLODE/PHOTO/SNOW) and auto-framed (TREE)
+    // Dual poses: legacy (EXPLODE/PHOTO/SNOW) and auto-framed (TREE) + interactive TREE zoom
     this._legacyPose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
     this._treePose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
+    this._zoomedTreePos = new THREE.Vector3();
+    this._tempOffset = new THREE.Vector3();
     this._curCamPos = new THREE.Vector3();
     this._curLookAt = new THREE.Vector3();
     this._lastTreeWeight = 1.0;
+
+    // Interactive zoom state strictly for UI 1 (TREE)
+    this._targetTreeZoom = this._clampTreeZoom(treeView.defaultZoom);
+    this._currentTreeZoom = this._targetTreeZoom;
 
     // 360-deg rotation-invariant envelope rings extracted from islandGroup geometries
     this._treeEnvelopeRings = [];
@@ -338,15 +345,38 @@ export class SceneManager {
     this.applyCameraForState(this._lastTreeWeight);
   }
 
+  _clampTreeZoom(zoom) {
+    return Math.max(treeView.minZoom, Math.min(treeView.maxZoom, zoom));
+  }
+
+  /**
+   * Scales target zoom smoothly for UI 1 (TREE) from wheel scroll, pinch-to-zoom, or +/- keys.
+   */
+  multiplyTreeZoom(factor) {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    this._targetTreeZoom = this._clampTreeZoom(this._targetTreeZoom * factor);
+  }
+
+  /**
+   * Resets UI 1 (TREE) zoom smoothly back to `treeView.defaultZoom`.
+   */
+  resetTreeZoom() {
+    this._targetTreeZoom = this._clampTreeZoom(treeView.defaultZoom);
+  }
+
+  getTreeZoom() {
+    return this._currentTreeZoom;
+  }
+
   /**
    * Projects all rotation-invariant cylindrical rings onto NDC space for a candidate (dist, lookY)
    * using 8 azimuth samples around each circle so the result holds strictly across all 360 degrees.
    */
-  _projectEnvelopeBounds(dist, lookY, aspect) {
+  _projectEnvelopeBounds(dist, lookY, aspect, pitchSlope) {
     const cam = this._probeCamera;
-    cam.fov = this.camera.fov;
+    cam.fov = treeView.fov;
     cam.aspect = aspect;
-    cam.position.set(0, lookY + dist * TREE_PITCH_SLOPE, dist);
+    cam.position.set(0, lookY + dist * pitchSlope, dist);
     cam.lookAt(0, lookY, 0);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
@@ -387,8 +417,7 @@ export class SceneManager {
   }
 
   /**
-   * Solves optimal camera distance & lookAt Y for TREE so the 360-deg islandGroup + star halo
-   * fits tightly and symmetrically inside 22%..82% height and 5%..95% width on ANY viewport size.
+   * Solves optimal camera distance & lookAt Y for TREE using dynamic bounds from config.js `treeView`.
    */
   _computeTreeAutoFraming() {
     if (this._treeEnvelopeRings.length === 0) {
@@ -398,6 +427,7 @@ export class SceneManager {
     }
 
     const aspect = this.width / Math.max(this.height, 1);
+    const { topNdc, bottomNdc, centerNdc, maxAbsX, pitchSlope } = getTreeViewLimits();
 
     const solveCenteredLookY = (dist) => {
       let lo = this._envelopeMidY - 4.0;
@@ -405,14 +435,13 @@ export class SceneManager {
       let bestLookY = this._envelopeMidY;
       let bestBounds = null;
 
-      // Monotonic bisection: higher lookY shifts projected scene downward (lower ndcY)
       for (let iter = 0; iter < 12; iter++) {
         const mid = (lo + hi) * 0.5;
-        const bounds = this._projectEnvelopeBounds(dist, mid, aspect);
+        const bounds = this._projectEnvelopeBounds(dist, mid, aspect, pitchSlope);
         const centerNdcY = (bounds.minNdcY + bounds.maxNdcY) * 0.5;
         bestLookY = mid;
         bestBounds = bounds;
-        if (centerNdcY > TREE_SAFE_CENTER_NDC) {
+        if (centerNdcY > centerNdc) {
           lo = mid;
         } else {
           hi = mid;
@@ -421,7 +450,6 @@ export class SceneManager {
       return { lookY: bestLookY, bounds: bestBounds };
     };
 
-    // Binary search smallest distance d where vertical stays in [22%, 82%] and horizontal in [5%, 95%]
     let dLo = 6.0;
     let dHi = 46.0;
     let chosenDist = dHi;
@@ -432,9 +460,9 @@ export class SceneManager {
       const { lookY, bounds } = solveCenteredLookY(mid);
       const fits =
         !bounds.clippedNear &&
-        bounds.maxNdcY <= TREE_SAFE_TOP_NDC &&
-        bounds.minNdcY >= TREE_SAFE_BOTTOM_NDC &&
-        bounds.maxAbsNdcX <= TREE_SAFE_MAX_ABS_X;
+        bounds.maxNdcY <= topNdc &&
+        bounds.minNdcY >= bottomNdc &&
+        bounds.maxAbsNdcX <= maxAbsX;
 
       if (fits) {
         chosenDist = mid;
@@ -445,21 +473,37 @@ export class SceneManager {
       }
     }
 
-    this._treePose.pos.set(0, chosenLookY + chosenDist * TREE_PITCH_SLOPE, chosenDist);
+    this._treePose.pos.set(0, chosenLookY + chosenDist * pitchSlope, chosenDist);
     this._treePose.lookAt.set(0, chosenLookY, 0);
   }
 
   /**
-   * Blends smoothly between auto-framed TREE camera (treeWeight = 1)
+   * Blends smoothly between auto-framed (and user-zoomed) TREE camera (treeWeight = 1)
    * and untouched legacy camera for EXPLODE, PHOTO, and SNOW (treeWeight = 0).
    */
-  applyCameraForState(treeWeight) {
+  applyCameraForState(treeWeight, dt = 0) {
     const w = Math.max(0, Math.min(1, treeWeight));
     this._lastTreeWeight = w;
 
-    this._curCamPos.lerpVectors(this._legacyPose.pos, this._treePose.pos, w);
+    // Frame-rate independent smooth damping for interactive TREE zoom
+    if (dt > 0) {
+      const smooth = 1.0 - Math.exp(-treeView.zoomSmoothness * dt);
+      this._currentTreeZoom += (this._targetTreeZoom - this._currentTreeZoom) * smooth;
+    } else {
+      this._currentTreeZoom = this._targetTreeZoom;
+    }
+
+    // Apply zoom smoothly along the TREE viewing ray (larger zoom = closer camera = bigger tree)
+    this._tempOffset
+      .subVectors(this._treePose.pos, this._treePose.lookAt)
+      .divideScalar(Math.max(0.25, this._currentTreeZoom));
+    this._zoomedTreePos.copy(this._treePose.lookAt).add(this._tempOffset);
+
+    this._curCamPos.lerpVectors(this._legacyPose.pos, this._zoomedTreePos, w);
     this._curLookAt.lerpVectors(this._legacyPose.lookAt, this._treePose.lookAt, w);
 
+    // Blend FOV smoothly from legacy 44 deg to configured treeView.fov in TREE
+    this.camera.fov = 44 + (treeView.fov - 44) * w;
     this.camera.aspect = this.width / Math.max(this.height, 1);
     this.camera.position.copy(this._curCamPos);
     this.camera.lookAt(this._curLookAt);

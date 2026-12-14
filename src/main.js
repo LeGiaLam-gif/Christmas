@@ -150,6 +150,7 @@ class ChristmasExperienceApp {
       stateMachine: this.stateMachine,
       polaroidGallery: this.polaroidGallery,
       treeHitTarget: this.treeHitMesh,
+      sceneManager: this.sceneManager,
     });
 
     this.stateMachine.onStateChange((nextState, _prevState, options) => {
@@ -292,12 +293,12 @@ class ChristmasExperienceApp {
     // 2. Single-State Machine (easeInOutCubic 1.5s transitions)
     this.stateMachine.update(dt);
 
-    // 2b. Auto-framed camera strictly in TREE; smoothly restores exact legacy camera in EXPLODE/PHOTO/SNOW
+    // 2b. Auto-framed (and user-zoomed) camera strictly in TREE; restores exact legacy camera in EXPLODE/PHOTO/SNOW
     const treeCamWeight = Math.max(
       0.0,
       1.0 - Math.max(this.stateMachine.progress, this.stateMachine.snowBlend)
     );
-    this.sceneManager.applyCameraForState(treeCamWeight);
+    this.sceneManager.applyCameraForState(treeCamWeight, dt);
 
     // 3. Radial Night Space & Cluster Transforms
     this.sceneManager.updateAtmosphere(

@@ -1,23 +1,32 @@
 import * as THREE from 'three';
-import { APP_STATES } from '../config.js';
+import { APP_STATES, treeView } from '../config.js';
 
 /**
- * Mouse & Keyboard controls (works 100% independently of webcam):
+ * Mouse, Touch & Keyboard controls (works 100% independently of webcam):
  * - Key `1` = TREE, `2` = EXPLODE, `3` = PHOTO, `4` = SNOW, `Esc` = back
- * - Drag mouse = rotate islandGroup (resumes 60s/rev auto-spin on release)
- * - Click directly on the tree in TREE (not a drag) = EXPLODE
+ * - UI 1 (TREE) smooth zoom:
+ *   - Mouse wheel / trackpad scroll = zoom in/out smoothly
+ *   - Two-finger pinch on touchscreens = zoom in/out smoothly
+ *   - Keys `+`/`=` (zoom in), `-` (zoom out), `0` (reset to treeView.defaultZoom)
+ * - Drag mouse / 1-finger drag = rotate islandGroup (resumes 60s/rev auto-spin on release)
+ * - Click / tap directly on the tree in TREE (not a drag/pinch) = EXPLODE
  * - Click Polaroid in EXPLODE/PHOTO = PHOTO (click empty background in PHOTO = EXPLODE)
  */
 export class InputFallback {
-  constructor({ canvas, camera, stateMachine, polaroidGallery, treeHitTarget }) {
+  constructor({ canvas, camera, stateMachine, polaroidGallery, treeHitTarget, sceneManager }) {
     this.canvas = canvas;
     this.camera = camera;
     this.stateMachine = stateMachine;
     this.polaroidGallery = polaroidGallery;
     this.treeHitTarget = treeHitTarget || null;
+    this.sceneManager = sceneManager || null;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
+
+    // Active pointer tracking supports both 1-finger drag and 2-finger pinch zoom
+    this._activePointers = new Map();
+    this._lastPinchDist = 0;
 
     this.isDragging = false;
     this.dragMoved = false;
@@ -27,14 +36,30 @@ export class InputFallback {
     this.lastY = 0;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
     this._onPointerDown = this._handlePointerDown.bind(this);
     this._onPointerMove = this._handlePointerMove.bind(this);
     this._onPointerUp = this._handlePointerUp.bind(this);
 
     window.addEventListener('keydown', this._onKeyDown);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
+  }
+
+  _getPinchDistance() {
+    const pts = Array.from(this._activePointers.values());
+    if (pts.length < 2) return 0;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
+  _handleWheel(e) {
+    if (this.stateMachine.state !== APP_STATES.TREE || !this.sceneManager) return;
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * treeView.wheelSensitivity);
+    this.sceneManager.multiplyTreeZoom(factor);
   }
 
   _handleKeyDown(e) {
@@ -58,23 +83,69 @@ export class InputFallback {
       case 'Escape':
         this.stateMachine.goBack();
         break;
+      case '+':
+      case '=':
+        if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
+          this.sceneManager.multiplyTreeZoom(1.12);
+        }
+        break;
+      case '-':
+      case '_':
+        if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
+          this.sceneManager.multiplyTreeZoom(1 / 1.12);
+        }
+        break;
+      case '0':
+        if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
+          this.sceneManager.resetTreeZoom();
+        }
+        break;
       default:
         break;
     }
   }
 
   _handlePointerDown(e) {
-    if (e.button !== 0) return;
-    this.isDragging = true;
-    this.dragMoved = false;
-    this.dragStartX = e.clientX;
-    this.dragStartY = e.clientY;
-    this.lastX = e.clientX;
-    this.lastY = e.clientY;
-    this.stateMachine.isUserRotating = true;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (this._activePointers.size === 1) {
+      this.isDragging = true;
+      this.dragMoved = false;
+      this.dragStartX = e.clientX;
+      this.dragStartY = e.clientY;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+      this.stateMachine.isUserRotating = true;
+    } else if (this._activePointers.size === 2) {
+      // Entering 2-finger pinch zoom: suppress click-to-EXPLODE & pause drag spin
+      this.dragMoved = true;
+      this.isDragging = false;
+      this.stateMachine.isUserRotating = false;
+      this._lastPinchDist = this._getPinchDistance();
+    }
   }
 
   _handlePointerMove(e) {
+    if (!this._activePointers.has(e.pointerId)) return;
+    this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two-finger pinch-to-zoom on touchscreens in UI 1 (TREE)
+    if (this._activePointers.size >= 2) {
+      const dist = this._getPinchDistance();
+      if (
+        this.stateMachine.state === APP_STATES.TREE &&
+        this.sceneManager &&
+        this._lastPinchDist > 8 &&
+        dist > 8
+      ) {
+        this.sceneManager.multiplyTreeZoom(dist / this._lastPinchDist);
+      }
+      this._lastPinchDist = dist;
+      return;
+    }
+
     if (!this.isDragging) return;
 
     const dx = e.clientX - this.lastX;
@@ -97,11 +168,26 @@ export class InputFallback {
   }
 
   _handlePointerUp(e) {
-    if (!this.isDragging) return;
+    if (!this._activePointers.has(e.pointerId)) return;
+    this._activePointers.delete(e.pointerId);
+
+    // If lifting one finger out of a 2-finger pinch, reset remaining finger baseline cleanly
+    if (this._activePointers.size === 1) {
+      const remaining = this._activePointers.values().next().value;
+      this.lastX = remaining.x;
+      this.lastY = remaining.y;
+      this._lastPinchDist = 0;
+      return;
+    }
+
+    if (this._activePointers.size > 0) return;
+
+    const wasDragging = this.isDragging;
     this.isDragging = false;
     this.stateMachine.isUserRotating = false;
+    this._lastPinchDist = 0;
 
-    if (this.dragMoved) return;
+    if (!wasDragging || this.dragMoved) return;
 
     const rect = this.canvas.getBoundingClientRect();
     this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -144,8 +230,10 @@ export class InputFallback {
 
   dispose() {
     window.removeEventListener('keydown', this._onKeyDown);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
   }
 }

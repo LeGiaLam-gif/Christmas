@@ -115,6 +115,35 @@ export const TRANSITION_CONFIG = {
 };
 
 /**
+ * Cấu hình tỉ lệ cây / không gian mặc định và hiệu ứng phóng to / thu nhỏ ở màn chính TREE (UI 1).
+ * Mẹo chỉnh nhanh:
+ *   - Muốn CÂY TO HƠN mặc định: tăng `defaultZoom` (VD: 1.0 -> 1.15) hoặc nới vùng `safeTopPct` / `safeBottomPct`.
+ *   - Muốn KHÔNG GIAN RỘNG HƠN mặc định: giảm `defaultZoom` (VD: 1.0 -> 0.85) hoặc thu hẹp vùng `safeTopPct` / `safeBottomPct`.
+ */
+export const treeView = {
+  // Tỉ lệ phóng mặc định trên màn TREE (1.0 = vừa khít vùng an toàn; >1.0 = cây lớn hơn; <1.0 = không gian rộng hơn)
+  defaultZoom: 1.0,
+  // Mức thu nhỏ tối đa khi cuộn chuột xuống hoặc chụm 2 ngón (thấy nhiều bầu trời sao & không gian hơn)
+  minZoom: 0.65,
+  // Mức phóng to tối đa khi cuộn chuột lên hoặc tách 2 ngón (quan sát gần tán lá, quả châu & hộp quà)
+  maxZoom: 1.85,
+  // Độ nhạy khi lăn con lăn chuột / trackpad để phóng to, thu nhỏ
+  wheelSensitivity: 0.0011,
+  // Độ mượt khi camera nội suy mức zoom (6–10 là êm dịu, không bị giật)
+  zoomSmoothness: 7.5,
+  // Giới hạn trên của vùng 3D trên màn TREE (0.22 = 22% từ mép trên; giảm để cây dâng gần tiêu đề hơn)
+  safeTopPct: 0.22,
+  // Giới hạn dưới của vùng 3D trên màn TREE (0.82 = 82% từ mép trên; tăng để cây hạ gần dòng gợi ý hơn)
+  safeBottomPct: 0.82,
+  // Lề ngang an toàn mỗi bên trái/phải (0.05 = chừa tối thiểu 5% mỗi mép)
+  safeSidePct: 0.05,
+  // Góc nhìn chúc xuống của camera (độ; tăng để nhìn rõ mặt trên đảo tuyết hơn, giảm để nhìn ngang hơn)
+  cameraPitchDeg: 7.2,
+  // Góc mở ống kính dọc FOV (độ; tăng = không gian có chiều sâu rộng hơn, giảm = cảm giác gần hơn)
+  fov: 44,
+};
+
+/**
  * Thông số hình học và mật độ hạt của cây thông (nguồn dữ liệu duy nhất cho tán, thân, quả châu, dải xoắn).
  * Mẹo chỉnh nhanh độ dài tán:
  *   - Muốn tán NGẮN LẠI (lộ thân nhiều hơn): TĂNG `foliageBottomY` (VD: -2.68 -> -2.40 hoặc -2.10)
