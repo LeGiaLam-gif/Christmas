@@ -288,6 +288,7 @@ export class SnowIsland {
     this._buildMicroSnowSparkles();
     this._buildMusicBoxRings();
     this._buildBottomDust();
+    this._buildBaseWarmLight();
     this._buildIslandGifts();
   }
 
@@ -675,6 +676,19 @@ export class SnowIsland {
     this.group.add(this.bottomDustPoints);
   }
 
+  /**
+   * Short-range warm #FFBE76 PointLight tucked right at the trunk base (0, -3.50, 0).
+   * Cutoff distance (2.35) illuminates the island center & 5 nearby gifts (r = 1.43..1.67)
+   * while reaching 0.000 before the lowest tree baubles (dist >= 2.86), so tree colors never shift.
+   * Fades strictly to 0 and disables outside TREE.
+   */
+  _buildBaseWarmLight() {
+    this.baseWarmLightBaseIntensity = 2.2;
+    this.baseWarmLight = new THREE.PointLight(0xffbe76, this.baseWarmLightBaseIntensity, 2.35, 2.0);
+    this.baseWarmLight.position.set(0, -3.50, 0);
+    this.group.add(this.baseWarmLight);
+  }
+
   _buildIslandGifts() {
     this.giftsGroup = new THREE.Group();
     this.giftsGroup.visible = Boolean(snow.gifts);
@@ -822,6 +836,10 @@ export class SnowIsland {
       this.bottomDustMaterial.uniforms.uOpacity.value = treeOnly;
       this.bottomDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
     }
+
+    // Short-range base #FFBE76 PointLight strictly active in TREE (zero leftover light in EXPLODE/PHOTO/SNOW)
+    this.baseWarmLight.visible = treeOnly > 0.01;
+    this.baseWarmLight.intensity = this.baseWarmLightBaseIntensity * lightBreath * treeOnly;
 
     this.giftsGroup.visible = Boolean(snow.gifts);
   }

@@ -315,7 +315,8 @@ class ChristmasExperienceApp {
     // 3. Radial Night Space & Cluster Transforms
     this.sceneManager.updateAtmosphere(
       this.stateMachine.snowBlend,
-      this.stateMachine.treeOffsetX
+      this.stateMachine.treeOffsetX,
+      treeCamWeight
     );
     this.islandGroup.position.x = this.stateMachine.treeOffsetX;
     this.islandGroup.scale.setScalar(this.stateMachine.treeScale);

@@ -145,6 +145,7 @@ export class SceneManager {
     this.applyCameraForState(1.0);
 
     this._setupSpaceBackdrop();
+    this._setupBackgroundGlowHalo();
     this._setupLights();
 
     this._boundResize = this._onResize.bind(this);
@@ -530,6 +531,50 @@ export class SceneManager {
     this.scene.add(this.spaceMesh);
   }
 
+  /**
+   * Soft radial-gradient background glow sprite (#123842, opacity 0.35) behind tree center.
+   * Always faces camera (THREE.Sprite), stays stationary (not in islandGroup), depthWrite false, no bloom.
+   */
+  _setupBackgroundGlowHalo() {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    const cx = size * 0.5;
+    const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
+    grad.addColorStop(0.0, 'rgba(18, 56, 66, 1.0)');   // #123842
+    grad.addColorStop(0.32, 'rgba(18, 56, 66, 0.78)');
+    grad.addColorStop(0.62, 'rgba(18, 56, 66, 0.28)');
+    grad.addColorStop(0.86, 'rgba(18, 56, 66, 0.06)');
+    grad.addColorStop(1.0, 'rgba(18, 56, 66, 0.0)');
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    this.bgGlowTexture = new THREE.CanvasTexture(canvas);
+    this.bgGlowTexture.colorSpace = THREE.SRGBColorSpace;
+
+    this.bgGlowBaseOpacity = 0.35;
+    this.bgGlowMaterial = new THREE.SpriteMaterial({
+      map: this.bgGlowTexture,
+      color: 0xffffff,
+      transparent: true,
+      opacity: this.bgGlowBaseOpacity,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.bgGlowSprite = new THREE.Sprite(this.bgGlowMaterial);
+    this.bgGlowSprite.position.set(0, -0.15, -4.8);
+    this.bgGlowSprite.scale.set(14.0, 14.0, 1.0);
+    this.bgGlowSprite.renderOrder = -10;
+    this.bgGlowSprite.userData.hideInBloom = true;
+    this.scene.add(this.bgGlowSprite);
+  }
+
   _setupLights() {
     this.hemiLight = new THREE.HemisphereLight(0x88c8d8, 0x1a303a, 0.72);
     this.scene.add(this.hemiLight);
@@ -551,7 +596,7 @@ export class SceneManager {
     this.scene.add(this.coreWarmLight);
   }
 
-  updateAtmosphere(snowBlend, treeOffsetX = 0) {
+  updateAtmosphere(snowBlend, treeOffsetX = 0, treeWeight = 1.0) {
     this._curEdge.copy(this._nightEdge).lerp(this._snowEdge, snowBlend);
     this._curCenter.copy(this._nightCenter).lerp(this._snowCenter, snowBlend);
 
@@ -562,6 +607,12 @@ export class SceneManager {
       (COLORS.fogSnowDensity - COLORS.fogNightDensity) * snowBlend;
 
     this.coreWarmLight.position.x = treeOffsetX;
+
+    if (this.bgGlowSprite) {
+      const haloOpacity = this.bgGlowBaseOpacity * Math.max(0, Math.min(1, treeWeight));
+      this.bgGlowMaterial.opacity = haloOpacity;
+      this.bgGlowSprite.visible = haloOpacity > 0.005;
+    }
   }
 
   onResize(callback) {
@@ -591,6 +642,8 @@ export class SceneManager {
     window.removeEventListener('orientationchange', this._boundOrientation);
     this.spaceMaterial.dispose();
     this.spaceMesh.geometry.dispose();
+    if (this.bgGlowTexture) this.bgGlowTexture.dispose();
+    if (this.bgGlowMaterial) this.bgGlowMaterial.dispose();
     this.renderer.dispose();
   }
 }
