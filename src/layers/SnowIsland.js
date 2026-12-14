@@ -459,10 +459,10 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
     float lipSoftWrap = (1.0 - smoothstep(0.0, 0.62, lipFrac)) * (1.0 - topWeight) * 0.30;
     diff = max(diff, lipSoftWrap);
 
-    // 4. 16-step soft self-shadow raymarch on height() toward local uLightPos (fades gently when tree explodes)
+    // 4. 16-step soft self-shadow raymarch on height() toward local uLightPos (active in TREE; skips in EXPLODE/SNOW)
     float lipShadow = mix(0.68, 0.08, smoothstep(0.0, 0.78, lipFrac)) * (1.0 - tuckFrac);
     float shadowVis = lipShadow;
-    float rayActive = topWeight * (1.0 - smoothstep(0.65, 0.98, uExplode));
+    float rayActive = topWeight * (1.0 - smoothstep(0.55, 0.92, max(uExplode, uSnowBlend)));
     if (rayActive > 0.002) {
       float rawShadow = traceSnowShadow(P + vec3(0.0, 0.008 * uR, 0.0), uLightPos);
       float topShadow = mix(1.0, rawShadow, clamp(uShadowStrength, 0.0, 1.0));
@@ -1308,46 +1308,62 @@ export class SnowIsland {
   /**
    * Part E — 5 cream & gold gift boxes with golden bows placed along the front snow apron
    * (r = 1.05R .. 1.25R), bottoms touching exact getIslandHeight(x, z), warm emissive lift so
-   * shadow faces never turn dark/black, and soft contact shadows wired directly into the snow shader.
+   * shadow faces never turn dark/black, batched into just 2 draw calls for steady >=50 FPS,
+   * and soft contact shadows wired directly into the snow shader.
    */
   _buildIslandGifts() {
     this.giftsGroup = new THREE.Group();
     const showGifts = Boolean(snow.gifts);
     this.giftsGroup.visible = showGifts;
 
-    const goldRibbonMat = new THREE.MeshStandardMaterial({
-      color: 0xe9be56,
-      emissive: 0x5c4214,
-      emissiveIntensity: 0.42,
-      metalness: 0.36,
-      roughness: 0.30,
-    });
-
     // 5 front-arc gifts strictly between r = 1.05R and 1.25R (ang in ~56..140 deg, z > 0)
     const giftSpecs = [
-      { ang: 1.00, rMul: 1.12, w: 0.40, h: 0.34, d: 0.38, kind: 'cream', rotY:  0.42 },
-      { ang: 1.36, rMul: 1.19, w: 0.34, h: 0.28, d: 0.34, kind: 'gold',  rotY: -0.35 },
-      { ang: 1.72, rMul: 1.10, w: 0.33, h: 0.39, d: 0.33, kind: 'ivory', rotY:  0.24 },
-      { ang: 2.06, rMul: 1.23, w: 0.42, h: 0.30, d: 0.38, kind: 'gold2', rotY: -0.58 },
-      { ang: 2.40, rMul: 1.07, w: 0.36, h: 0.33, d: 0.35, kind: 'cream', rotY:  0.65 },
+      { ang: 1.00, rMul: 1.12, w: 0.40, h: 0.34, d: 0.38, color: 0xf4ead3, rotY:  0.42 },
+      { ang: 1.36, rMul: 1.19, w: 0.34, h: 0.28, d: 0.34, color: 0xe6bf65, rotY: -0.35 },
+      { ang: 1.72, rMul: 1.10, w: 0.33, h: 0.39, d: 0.33, color: 0xfaf2df, rotY:  0.24 },
+      { ang: 2.06, rMul: 1.23, w: 0.42, h: 0.30, d: 0.38, color: 0xdcb04c, rotY: -0.58 },
+      { ang: 2.40, rMul: 1.07, w: 0.36, h: 0.33, d: 0.35, color: 0xf2e5cb, rotY:  0.65 },
     ];
 
-    const palette = {
-      cream: { color: 0xf4ead3, emissive: 0x4a3d28, emissiveIntensity: 0.34, roughness: 0.54, metalness: 0.05 },
-      ivory: { color: 0xfaf2df, emissive: 0x524530, emissiveIntensity: 0.36, roughness: 0.50, metalness: 0.04 },
-      gold:  { color: 0xe6bf65, emissive: 0x543c16, emissiveIntensity: 0.38, roughness: 0.36, metalness: 0.24 },
-      gold2: { color: 0xdcb04c, emissive: 0x4d3512, emissiveIntensity: 0.36, roughness: 0.38, metalness: 0.26 },
+    const boxPositions = [];
+    const boxNormals = [];
+    const boxColors = [];
+    const ribbonPositions = [];
+    const ribbonNormals = [];
+
+    const appendGeo = (rawGeo, mat4, dstPos, dstNorm, dstCol, colorObj) => {
+      const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+      g.applyMatrix4(mat4);
+      const posAttr = g.getAttribute('position');
+      const normAttr = g.getAttribute('normal');
+      for (let i = 0; i < posAttr.count; i++) {
+        dstPos.push(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i));
+        dstNorm.push(normAttr.getX(i), normAttr.getY(i), normAttr.getZ(i));
+        if (dstCol && colorObj) {
+          dstCol.push(colorObj.r, colorObj.g, colorObj.b);
+        }
+      }
+      g.dispose();
     };
 
-    const bowLoopGeo = new THREE.TorusGeometry(0.056, 0.015, 8, 18);
-    const knotGeo = new THREE.SphereGeometry(0.027, 10, 8);
-    const tailGeo = new THREE.BoxGeometry(0.024, 0.008, 0.092);
+    const bowLoopProto = new THREE.TorusGeometry(0.056, 0.015, 8, 18);
+    const knotProto = new THREE.SphereGeometry(0.027, 10, 8);
+    const tailProto = new THREE.BoxGeometry(0.024, 0.008, 0.092);
 
     const eps = 0.08;
     const up = new THREE.Vector3(0, 1, 0);
     const slopeNormal = new THREE.Vector3();
     const tiltQuat = new THREE.Quaternion();
     const yawQuat = new THREE.Quaternion();
+    const giftQuat = new THREE.Quaternion();
+    const giftMat = new THREE.Matrix4();
+    const localMat = new THREE.Matrix4();
+    const partMat = new THREE.Matrix4();
+    const tmpPos = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpScale = new THREE.Vector3();
+    const tmpEuler = new THREE.Euler();
+    const boxCol = new THREE.Color();
 
     const contactShadows = [];
 
@@ -1356,67 +1372,6 @@ export class SnowIsland {
       const gx = Math.cos(g.ang) * r;
       const gz = Math.sin(g.ang) * r;
 
-      const boxGroup = new THREE.Group();
-      const matCfg = palette[g.kind];
-      const boxMat = new THREE.MeshStandardMaterial({
-        color: matCfg.color,
-        emissive: matCfg.emissive,
-        emissiveIntensity: matCfg.emissiveIntensity,
-        roughness: matCfg.roughness,
-        metalness: matCfg.metalness,
-      });
-
-      const body = new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, g.d), boxMat);
-      body.position.y = g.h * 0.5;
-      boxGroup.add(body);
-
-      const lidH = g.h * 0.22;
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(g.w * 1.05, lidH, g.d * 1.05), boxMat);
-      lid.position.y = g.h - lidH * 0.38;
-      boxGroup.add(lid);
-
-      const bandW = 0.046;
-      const bandX = new THREE.Mesh(
-        new THREE.BoxGeometry(g.w * 1.07, g.h + 0.015, bandW),
-        goldRibbonMat
-      );
-      bandX.position.y = g.h * 0.5 + 0.004;
-
-      const bandZ = new THREE.Mesh(
-        new THREE.BoxGeometry(bandW, g.h + 0.015, g.d * 1.07),
-        goldRibbonMat
-      );
-      bandZ.position.y = g.h * 0.5 + 0.004;
-      boxGroup.add(bandX, bandZ);
-
-      const bowGroup = new THREE.Group();
-      bowGroup.position.y = g.h + lidH * 0.14;
-
-      const loopL = new THREE.Mesh(bowLoopGeo, goldRibbonMat);
-      loopL.scale.set(1.22, 0.72, 0.8);
-      loopL.position.set(-0.052, 0.032, 0);
-      loopL.rotation.set(0.28, 0.25, 0.42);
-
-      const loopR = new THREE.Mesh(bowLoopGeo, goldRibbonMat);
-      loopR.scale.set(1.22, 0.72, 0.8);
-      loopR.position.set(0.052, 0.032, 0);
-      loopR.rotation.set(-0.28, -0.25, -0.42);
-
-      const knot = new THREE.Mesh(knotGeo, goldRibbonMat);
-      knot.position.y = 0.024;
-
-      const tailL = new THREE.Mesh(tailGeo, goldRibbonMat);
-      tailL.position.set(-0.038, 0.009, 0.048);
-      tailL.rotation.set(0.18, -0.45, 0);
-
-      const tailR = new THREE.Mesh(tailGeo, goldRibbonMat);
-      tailR.position.set(0.038, 0.009, 0.048);
-      tailR.rotation.set(0.18, 0.45, 0);
-
-      bowGroup.add(loopL, loopR, knot, tailL, tailR);
-      boxGroup.add(bowGroup);
-
-      // Compute exact surface height & local snow slope normal so box bottom touches snow flush
       const snowY = getIslandHeight(gx, gz);
       const hL = getIslandHeight(gx - eps, gz);
       const hR = getIslandHeight(gx + eps, gz);
@@ -1425,11 +1380,48 @@ export class SnowIsland {
       slopeNormal.set(hL - hR, 2.0 * eps, hD - hU).normalize();
       tiltQuat.setFromUnitVectors(up, slopeNormal);
       yawQuat.setFromAxisAngle(up, g.rotY);
+      giftQuat.copy(tiltQuat).multiply(yawQuat);
 
-      // Subtle 0.028 nestle ensures all 4 bottom corners seat firmly into curved snow with zero gap
-      boxGroup.position.set(gx, snowY - 0.028, gz);
-      boxGroup.quaternion.copy(tiltQuat).multiply(yawQuat);
-      this.giftsGroup.add(boxGroup);
+      // Subtle 0.028 nestle ensures all 4 bottom corners touch curved snow with zero floating gap
+      giftMat.compose(tmpPos.set(gx, snowY - 0.028, gz), giftQuat, tmpScale.set(1, 1, 1));
+      boxCol.setHex(g.color);
+
+      const addPart = (proto, px, py, pz, rx, ry, rz, sx, sy, sz, isRibbon) => {
+        tmpEuler.set(rx, ry, rz);
+        tmpQuat.setFromEuler(tmpEuler);
+        localMat.compose(tmpPos.set(px, py, pz), tmpQuat, tmpScale.set(sx, sy, sz));
+        partMat.multiplyMatrices(giftMat, localMat);
+        if (isRibbon) {
+          appendGeo(proto, partMat, ribbonPositions, ribbonNormals, null, null);
+        } else {
+          appendGeo(proto, partMat, boxPositions, boxNormals, boxColors, boxCol);
+        }
+      };
+
+      const bodyGeo = new THREE.BoxGeometry(g.w, g.h, g.d);
+      addPart(bodyGeo, 0, g.h * 0.5, 0, 0, 0, 0, 1, 1, 1, false);
+      bodyGeo.dispose();
+
+      const lidH = g.h * 0.22;
+      const lidGeo = new THREE.BoxGeometry(g.w * 1.05, lidH, g.d * 1.05);
+      addPart(lidGeo, 0, g.h - lidH * 0.38, 0, 0, 0, 0, 1, 1, 1, false);
+      lidGeo.dispose();
+
+      const bandW = 0.046;
+      const bandXGeo = new THREE.BoxGeometry(g.w * 1.07, g.h + 0.015, bandW);
+      addPart(bandXGeo, 0, g.h * 0.5 + 0.004, 0, 0, 0, 0, 1, 1, 1, true);
+      bandXGeo.dispose();
+
+      const bandZGeo = new THREE.BoxGeometry(bandW, g.h + 0.015, g.d * 1.07);
+      addPart(bandZGeo, 0, g.h * 0.5 + 0.004, 0, 0, 0, 0, 1, 1, 1, true);
+      bandZGeo.dispose();
+
+      const bowY = g.h + lidH * 0.14;
+      addPart(bowLoopProto, -0.052, bowY + 0.032, 0, 0.28, 0.25, 0.42, 1.22, 0.72, 0.8, true);
+      addPart(bowLoopProto,  0.052, bowY + 0.032, 0, -0.28, -0.25, -0.42, 1.22, 0.72, 0.8, true);
+      addPart(knotProto,     0.0,   bowY + 0.024, 0, 0, 0, 0, 1, 1, 1, true);
+      addPart(tailProto,    -0.038, bowY + 0.009, 0.048, 0.18, -0.45, 0, 1, 1, 1, true);
+      addPart(tailProto,     0.038, bowY + 0.009, 0.048, 0.18,  0.45, 0, 1, 1, 1, true);
 
       contactShadows.push({
         x: gx,
@@ -1438,6 +1430,39 @@ export class SnowIsland {
         strength: 0.56,
       });
     }
+
+    bowLoopProto.dispose();
+    knotProto.dispose();
+    tailProto.dispose();
+
+    const mergedBoxGeo = new THREE.BufferGeometry();
+    mergedBoxGeo.setAttribute('position', new THREE.Float32BufferAttribute(boxPositions, 3));
+    mergedBoxGeo.setAttribute('normal', new THREE.Float32BufferAttribute(boxNormals, 3));
+    mergedBoxGeo.setAttribute('color', new THREE.Float32BufferAttribute(boxColors, 3));
+
+    const mergedBoxMat = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      emissive: 0x4d3d24,
+      emissiveIntensity: 0.36,
+      roughness: 0.48,
+      metalness: 0.12,
+    });
+    this.giftBoxesMesh = new THREE.Mesh(mergedBoxGeo, mergedBoxMat);
+    this.giftsGroup.add(this.giftBoxesMesh);
+
+    const mergedRibbonGeo = new THREE.BufferGeometry();
+    mergedRibbonGeo.setAttribute('position', new THREE.Float32BufferAttribute(ribbonPositions, 3));
+    mergedRibbonGeo.setAttribute('normal', new THREE.Float32BufferAttribute(ribbonNormals, 3));
+
+    const mergedRibbonMat = new THREE.MeshStandardMaterial({
+      color: 0xe9be56,
+      emissive: 0x5c4214,
+      emissiveIntensity: 0.42,
+      metalness: 0.36,
+      roughness: 0.30,
+    });
+    this.giftRibbonsMesh = new THREE.Mesh(mergedRibbonGeo, mergedRibbonMat);
+    this.giftsGroup.add(this.giftRibbonsMesh);
 
     this.group.add(this.giftsGroup);
     this.setGiftContactShadows(showGifts ? contactShadows : []);
