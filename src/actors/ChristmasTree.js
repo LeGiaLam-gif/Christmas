@@ -892,20 +892,24 @@ export class ChristmasTree {
     reducedMotion = false,
     camPitchRad = 0
   ) {
-    const animTime = reducedMotion ? elapsedTime * 0.2 : elapsedTime;
+    const animTime = reducedMotion ? elapsedTime * 0.08 : elapsedTime;
+    // Under prefers-reduced-motion: fade softly in place without flying/scattering particles
+    const effectiveMorph = reducedMotion ? 0.0 : morph;
+    const reducedFade = reducedMotion ? Math.max(0.16, 1.0 - morph * 0.84) : 1.0;
 
-    this.foliageMaterial.uniforms.uMorph.value = morph;
+    this.foliageMaterial.uniforms.uMorph.value = effectiveMorph;
     this.foliageMaterial.uniforms.uTime.value = animTime;
+    this.foliageMaterial.uniforms.uOpacityScale.value = reducedFade;
 
-    this.trunkMaterial.uniforms.uMorph.value = morph;
+    this.trunkMaterial.uniforms.uMorph.value = effectiveMorph;
     this.trunkMaterial.uniforms.uTime.value = animTime;
-    this.trunkMaterial.uniforms.uOpacityScale.value = tree.trunkOpacity;
+    this.trunkMaterial.uniforms.uOpacityScale.value = tree.trunkOpacity * reducedFade;
 
-    this.ribbonMaterial.uniforms.uMorph.value = morph;
+    this.ribbonMaterial.uniforms.uMorph.value = effectiveMorph;
     this.ribbonMaterial.uniforms.uTime.value = animTime;
-    this.ribbonMaterial.uniforms.uHoverBoost.value = ribbonHoverBoost;
+    this.ribbonMaterial.uniforms.uHoverBoost.value = ribbonHoverBoost * reducedFade;
 
-    const topperFade = Math.max(0.0, 1.0 - morph * 1.35);
+    const topperFade = reducedMotion ? reducedFade : Math.max(0.0, 1.0 - morph * 1.35);
     this.topperMaterial.color.copy(this._starBaseColor).multiplyScalar(lightBreath);
     this.topperMaterial.opacity = topperFade;
     this.starHaloMaterial.uniforms.uOpacity.value = topperFade * 0.58;
@@ -916,17 +920,20 @@ export class ChristmasTree {
     this.topperGroup.visible = topperFade > 0.01;
     const bobStar = reducedMotion ? 0 : Math.sin(elapsedTime * 1.6) * 0.022;
     this.topperGroup.position.set(
-      Math.sin(elapsedTime * 0.5) * morph * 0.6,
-      this.topperBaseY + morph * 1.5 + bobStar,
-      -morph * 0.8
+      Math.sin(elapsedTime * 0.5) * effectiveMorph * 0.6,
+      this.topperBaseY + effectiveMorph * 1.5 + bobStar,
+      -effectiveMorph * 0.8
     );
     // Counter-rotate around Y and tilt X to match camera elevation so the 8-pointed star & 4 rays
     // always face the viewer cleanly from steep top-down and bottom-up views
     this.topperGroup.rotation.order = 'YXZ';
     this.topperGroup.rotation.set(-camPitchRad * 0.85, -worldRotY, 0);
 
-    this._updateInstancedGroup(this.redBaubles, this.redBaubleData, morph, animTime);
-    this._updateInstancedGroup(this.goldBaubles, this.goldBaubleData, morph, animTime);
-    this._updateInstancedGroup(this.goldCubes, this.cubeData, morph, animTime);
+    this.redBaubles.visible = !reducedMotion || morph < 0.85;
+    this.goldBaubles.visible = !reducedMotion || morph < 0.85;
+    this.goldCubes.visible = !reducedMotion || morph < 0.85;
+    this._updateInstancedGroup(this.redBaubles, this.redBaubleData, effectiveMorph, animTime);
+    this._updateInstancedGroup(this.goldBaubles, this.goldBaubleData, effectiveMorph, animTime);
+    this._updateInstancedGroup(this.goldCubes, this.cubeData, effectiveMorph, animTime);
   }
 }

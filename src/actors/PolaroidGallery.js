@@ -64,6 +64,7 @@ export class PolaroidGallery {
     this.group = new THREE.Group();
     this.cards = [];
     this.interactiveMeshes = [];
+    this._cardMaterials = [];
     this.activeIndex = -1;
 
     this._textureLoader = new THREE.TextureLoader();
@@ -104,12 +105,17 @@ export class PolaroidGallery {
     const frameMat = new THREE.MeshBasicMaterial({
       color: COLORS.polaroidFrame,
       side: THREE.FrontSide,
+      transparent: true,
+      opacity: 1.0,
     });
 
     const backMat = new THREE.MeshBasicMaterial({
       color: 0xa2aab6,
       side: THREE.BackSide,
+      transparent: true,
+      opacity: 1.0,
     });
+    this._cardMaterials.push(frameMat, backMat);
 
     const count = PHOTO_ITEMS.length;
     const yMin = tree.foliageBottomY;
@@ -123,11 +129,14 @@ export class PolaroidGallery {
 
       const backMesh = new THREE.Mesh(backGeo, backMat);
       backMesh.position.z = -0.004;
+      backMesh.userData.polaroidIndex = index;
 
       const placeholderTex = createPlaceholderTexture();
       const photoMat = new THREE.MeshBasicMaterial({
         map: placeholderTex,
         color: COLORS.polaroidPhotoTint,
+        transparent: true,
+        opacity: 1.0,
       });
       this._tryLoadPhoto(item.url, photoMat);
 
@@ -139,13 +148,16 @@ export class PolaroidGallery {
       const captionMat = new THREE.MeshBasicMaterial({
         map: captionTex,
         color: 0xffffff,
+        transparent: true,
+        opacity: 1.0,
       });
+      this._cardMaterials.push(photoMat, captionMat);
       const captionMesh = new THREE.Mesh(captionGeo, captionMat);
       captionMesh.position.set(0, -0.49, 0.004);
       captionMesh.userData.polaroidIndex = index;
 
       cardGroup.add(frameMesh, backMesh, photoMesh, captionMesh);
-      this.interactiveMeshes.push(frameMesh, photoMesh, captionMesh);
+      this.interactiveMeshes.push(frameMesh, backMesh, photoMesh, captionMesh);
 
       // Origin inside tree core (hidden completely in TREE; unfolds cleanly into EXPLODE)
       const u = 0.18 + ((index % count) / count) * 0.56;
@@ -251,15 +263,24 @@ export class PolaroidGallery {
     this.activeIndex = -1;
   }
 
-  update(dt, elapsedTime, stateMachine, camera) {
+  update(dt, elapsedTime, stateMachine, camera, reducedMotion = false) {
     const progress = stateMachine.progress;
-    const snowBlend = stateMachine.snowBlend;
+    const photoSnowFade = Math.max(0.0, Math.min(1.0, stateMachine.photoSnowOpacity ?? 1.0));
     const isPhoto = stateMachine.state === APP_STATES.PHOTO;
 
     if (isPhoto && this.activeIndex < 0) {
       this.setActiveIndex(stateMachine.selectedPhotoIndex, camera);
     } else if (!isPhoto && this.activeIndex >= 0 && stateMachine.photoBlend < 0.01) {
       this.clearActive();
+    }
+
+    // Smooth opacity fade: fades smoothly to 0 in 0.0-0.6s of EXPLODE -> SNOW (and fade-only under reduced-motion)
+    const reducedFade = reducedMotion ? progress * photoSnowFade : photoSnowFade;
+    const cardOpacity = Math.max(0.0, Math.min(1.0, reducedFade));
+    const writeDepth = cardOpacity > 0.65;
+    for (let m = 0; m < this._cardMaterials.length; m++) {
+      this._cardMaterials[m].opacity = cardOpacity;
+      this._cardMaterials[m].depthWrite = writeDepth;
     }
 
     this.group.updateWorldMatrix(true, false);
@@ -283,45 +304,60 @@ export class PolaroidGallery {
       .invert()
       .multiply(camera.quaternion);
 
-    const smoothAlpha = 1 - Math.exp(-5.4 * dt);
-    const snowFade = Math.max(0.0, 1.0 - snowBlend * 1.3);
+    const smoothAlpha = reducedMotion ? 1.0 : 1 - Math.exp(-7.2 * dt);
 
     for (let i = 0; i < this.cards.length; i++) {
       const card = this.cards[i];
-      const isSelected = isPhoto && i === this.activeIndex;
+      const isSelected = isPhoto && i === this.activeIndex && photoSnowFade > 0.05;
 
       if (isSelected) {
-        card.group.position.lerp(this._tempLocalTarget, smoothAlpha);
-        card.group.quaternion.slerp(this._tempTargetLocalQuat, smoothAlpha);
-
-        const s = card.group.scale.x + (zoomedScale - card.group.scale.x) * smoothAlpha;
-        card.group.scale.setScalar(s);
-        card.group.visible = true;
-      } else {
-        this._tempVec.lerpVectors(card.treePos, card.scatterPos, progress);
-        const bob = Math.sin(elapsedTime * 1.05 + card.phase) * (0.14 * progress);
-        this._tempVec.y += bob;
-
-        card.group.position.lerp(this._tempVec, smoothAlpha);
-
-        this._tempQuat.copy(card.treeQuat).slerp(card.scatterQuat, progress);
-        if (progress > 0.05) {
-          this._tempEuler.set(
-            Math.sin(elapsedTime * 0.6 + card.phase) * 0.08 * progress,
-            Math.sin(elapsedTime * card.spinSpeed + card.phase) * 0.35 * progress,
-            Math.cos(elapsedTime * 0.5 + card.phase) * 0.05 * progress
-          );
-          this._tempSwayQuat.setFromEuler(this._tempEuler);
-          this._tempQuat.multiply(this._tempSwayQuat);
+        if (reducedMotion) {
+          card.group.position.copy(this._tempLocalTarget);
+          card.group.quaternion.copy(this._tempTargetLocalQuat);
+          card.group.scale.setScalar(zoomedScale);
+        } else {
+          card.group.position.lerp(this._tempLocalTarget, smoothAlpha);
+          card.group.quaternion.slerp(this._tempTargetLocalQuat, smoothAlpha);
+          const s = card.group.scale.x + (zoomedScale - card.group.scale.x) * smoothAlpha;
+          card.group.scale.setScalar(s);
         }
-        card.group.quaternion.slerp(this._tempQuat, smoothAlpha);
+        card.group.visible = cardOpacity > 0.01;
+      } else {
+        if (reducedMotion) {
+          card.group.position.copy(card.scatterPos);
+          card.group.quaternion.copy(card.scatterQuat);
+          const targetScale = isPhoto ? 0.76 : 1.05;
+          card.group.scale.setScalar(targetScale);
+          card.group.visible = cardOpacity > 0.01 && progress > 0.01;
+        } else {
+          this._tempVec.lerpVectors(card.treePos, card.scatterPos, progress);
+          const bob = Math.sin(elapsedTime * 1.05 + card.phase) * (0.14 * progress);
+          this._tempVec.y += bob;
 
-        // Strictly 0 scale in TREE (progress = 0) & SNOW; emerges smoothly in EXPLODE
-        const baseScale = 1.05 * progress * snowFade;
-        const targetScale = isPhoto ? baseScale * 0.72 : baseScale;
-        const s = card.group.scale.x + (targetScale - card.group.scale.x) * smoothAlpha;
-        card.group.scale.setScalar(Math.max(0.001, s));
-        card.group.visible = s > 0.025;
+          card.group.position.lerp(this._tempVec, smoothAlpha);
+
+          this._tempQuat.copy(card.treeQuat).slerp(card.scatterQuat, progress);
+          if (progress > 0.05) {
+            this._tempEuler.set(
+              Math.sin(elapsedTime * 0.6 + card.phase) * 0.08 * progress,
+              Math.sin(elapsedTime * card.spinSpeed + card.phase) * 0.35 * progress,
+              Math.cos(elapsedTime * 0.5 + card.phase) * 0.05 * progress
+            );
+            this._tempSwayQuat.setFromEuler(this._tempEuler);
+            this._tempQuat.multiply(this._tempSwayQuat);
+          }
+          card.group.quaternion.slerp(this._tempQuat, smoothAlpha);
+
+          // Shrink cleanly to 0 scale & 0 opacity over 0.0-0.6s into SNOW (and hidden at 0 in TREE)
+          const baseScale = 1.05 * progress * photoSnowFade;
+          const targetScale = isPhoto ? baseScale * 0.72 : baseScale;
+          const s =
+            photoSnowFade < 0.99
+              ? targetScale
+              : card.group.scale.x + (targetScale - card.group.scale.x) * smoothAlpha;
+          card.group.scale.setScalar(Math.max(0.0005, s));
+          card.group.visible = s > 0.02 && cardOpacity > 0.01;
+        }
       }
     }
   }

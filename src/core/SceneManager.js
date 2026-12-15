@@ -178,14 +178,18 @@ export class SceneManager {
     this._probeCamera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 220);
     this._legacyCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 220);
 
-    // Dual poses: legacy (EXPLODE/PHOTO/SNOW) and auto-framed (TREE) + interactive TREE zoom
+    // Three poses: legacy (EXPLODE/PHOTO), eye-level (SNOW), and auto-framed (TREE) + interactive TREE zoom
     this._legacyPose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
+    this._snowPose = { pos: new THREE.Vector3(0, -0.05, 13.4), lookAt: new THREE.Vector3(0, -0.32, 0) };
     this._treePose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
     this._zoomedTreePos = new THREE.Vector3();
     this._tempOffset = new THREE.Vector3();
+    this._baseCamPos = new THREE.Vector3();
+    this._baseLookAt = new THREE.Vector3();
     this._curCamPos = new THREE.Vector3();
     this._curLookAt = new THREE.Vector3();
     this._lastTreeWeight = 1.0;
+    this._lastSnowCamWeight = 0.0;
 
     // Interactive zoom & vertical orbit pitch state strictly for UI 1 (TREE)
     // Starts at the lower heroic angle (initialPitchDeg / initialZoom) and glides smoothly to
@@ -253,6 +257,13 @@ export class SceneManager {
 
     this._legacyPose.pos.set(0, camY, dist);
     this._legacyPose.lookAt.set(0, lookY, 0);
+
+    // Eye-level SNOW camera: glides smoothly to near-horizon eye level in Stage 3 (1.2-2.5s)
+    // framing the wide snow ground, girl on the left, full grounded tree on the right, and lit village horizon
+    const snowLookY = aspect < 0.85 ? -0.45 : -0.26;
+    const snowCamY = snowLookY + 0.36;
+    this._snowPose.pos.set(0, snowCamY, dist * 1.03);
+    this._snowPose.lookAt.set(0, snowLookY, 0);
 
     this._legacyCamera.aspect = aspect;
     this._legacyCamera.position.copy(this._legacyPose.pos);
@@ -489,6 +500,28 @@ export class SceneManager {
   }
 
   /**
+   * Resets TREE camera fully back to opening state on replay (↺): restores initial zoom/pitch & clears tweens.
+   */
+  resetForReplay() {
+    this._hasAutoSwitchedView = false;
+    this._autoSwitchTween = null;
+    const rawInitZoom =
+      typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
+    const isNarrowPortrait = this.width / Math.max(this.height, 1) < 0.85;
+    const initZoom = isNarrowPortrait ? Math.min(rawInitZoom, treeView.defaultZoom) : rawInitZoom;
+    const initPitch =
+      typeof treeView.initialPitchDeg === 'number'
+        ? treeView.initialPitchDeg
+        : treeView.cameraPitchDeg;
+    this._targetTreeZoom = this._clampTreeZoom(initZoom);
+    this._currentTreeZoom = this._targetTreeZoom;
+    this._targetTreePitchDeg = this._clampTreePitchDeg(initPitch);
+    this._currentTreePitchDeg = this._targetTreePitchDeg;
+    this._targetHoverPitchDeg = 0;
+    this._currentHoverPitchDeg = 0;
+  }
+
+  /**
    * Resets UI 1 (TREE) zoom & vertical pitch smoothly back to the active phase's default values.
    */
   resetTreeZoom() {
@@ -631,12 +664,14 @@ export class SceneManager {
   }
 
   /**
-   * Blends smoothly between auto-framed (and user-zoomed / vertically orbited) TREE camera (treeWeight = 1)
-   * and untouched legacy camera for EXPLODE, PHOTO, and SNOW (treeWeight = 0).
+   * Blends smoothly across TREE auto-framed/orbited pose (treeWeight), EXPLODE/PHOTO legacy pose,
+   * and eye-level SNOW pose (snowCamWeight eased over 1.2-2.5s of EXPLODE -> SNOW).
    */
-  applyCameraForState(treeWeight, dt = 0, reducedMotion = false) {
+  applyCameraForState(treeWeight, dt = 0, reducedMotion = false, snowCamWeight = 0) {
     const w = Math.max(0, Math.min(1, treeWeight));
+    const sw = Math.max(0, Math.min(1, snowCamWeight));
     this._lastTreeWeight = w;
+    this._lastSnowCamWeight = sw;
 
     // Frame-rate independent smooth damping for interactive TREE zoom & vertical elevation orbit
     const hoverTarget = reducedMotion ? 0 : this._targetHoverPitchDeg;
@@ -692,8 +727,11 @@ export class SceneManager {
       this._treePose.lookAt.z + orbitDist * Math.cos(pitchRad)
     );
 
-    this._curCamPos.lerpVectors(this._legacyPose.pos, this._zoomedTreePos, w);
-    this._curLookAt.lerpVectors(this._legacyPose.lookAt, this._treePose.lookAt, w);
+    this._baseCamPos.lerpVectors(this._legacyPose.pos, this._snowPose.pos, sw);
+    this._baseLookAt.lerpVectors(this._legacyPose.lookAt, this._snowPose.lookAt, sw);
+
+    this._curCamPos.lerpVectors(this._baseCamPos, this._zoomedTreePos, w);
+    this._curLookAt.lerpVectors(this._baseLookAt, this._treePose.lookAt, w);
 
     // Blend FOV smoothly from legacy 44 deg to configured treeView.fov in TREE
     this.camera.fov = 44 + (treeView.fov - 44) * w;
@@ -769,7 +807,7 @@ export class SceneManager {
 
     this._computeLegacyFraming();
     this._computeTreeAutoFraming();
-    this.applyCameraForState(this._lastTreeWeight);
+    this.applyCameraForState(this._lastTreeWeight, 0, false, this._lastSnowCamWeight);
 
     this.spaceMaterial.uniforms.uAspect.value = this.width / Math.max(this.height, 1);
 

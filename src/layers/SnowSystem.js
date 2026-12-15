@@ -329,6 +329,18 @@ function computeSurfaceNormal(x, z, out = new THREE.Vector3()) {
 }
 
 /**
+ * Exact surface Y height of the wide SNOW plain at world (x, z) so the full reformed Christmas tree
+ * stands firmly rooted in the snow with zero floating gap on every viewport.
+ */
+export function getWideSnowHeight(x = 0, z = 0) {
+  const r = Math.hypot(x, z);
+  const gentleWave =
+    0.16 * Math.sin(x * 0.28 + 0.4) * Math.cos(z * 0.25 - 0.3) +
+    0.08 * Math.cos((x - z) * 0.42);
+  return SNOW_CONFIG.groundY + 0.04 + gentleWave * Math.min(1.0, r / 6.0);
+}
+
+/**
  * Wide SNOW Landscape (fades in smoothly during SNOW to merge seamlessly with the rotating SnowIsland)
  * + Independent 3-Layer Falling Snow (never rotates with islandGroup; shared across all states).
  */

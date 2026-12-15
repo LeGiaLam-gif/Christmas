@@ -26,7 +26,14 @@ export const PERSONALIZATION = {
   subtitle: 'A LITTLE WINTER GIFT FOR YOU',
   // Dòng gợi ý phía dưới cây trên màn TREE
   clickHint: 'Click the tree to unwrap the magic',
-  // Lời nhắn 2 dòng góc trên trái ở cảnh SNOW (hiện dần sau 2 giây)
+  // Nút chuyển sang cảnh cuối hiện ở đáy màn hình EXPLODE sau khi đã xem >= 1 ảnh
+  continueFinalHint: 'Continue to the final scene',
+  // Dòng gợi ý đóng ảnh khi đang phóng to ảnh (PHOTO) trên máy tính và cảm ứng
+  photoCloseHint: 'Click anywhere to close',
+  photoCloseHintTouch: 'Tap anywhere to close',
+  // Nhãn & tooltip cho nút xem lại từ đầu ("↺") ở góc dưới trái cảnh SNOW
+  replayLabel: 'Xem lại từ đầu',
+  // Lời nhắn 2 dòng góc trên trái ở cảnh SNOW (hiện dần ở giai đoạn 2.2-3.0s)
   storyLines: ["Next time, let's watch", 'the snow fall together.'],
   // Dòng phụ nhỏ dưới vạch mảnh ở cảnh SNOW
   storySubline: 'MERRY CHRISTMAS',
@@ -125,8 +132,9 @@ export const light = {
 
 export const TRANSITION_CONFIG = {
   defaultDuration: 1.5,
-  photoDuration: 1.5,
-  snowDuration: 1.5,
+  photoDuration: 1.25,
+  // Chuỗi chuyển cảnh điện ảnh sang SNOW trong 3.0 giây (easeInOutCubic theo 4 giai đoạn)
+  snowDuration: 3.0,
 };
 
 /**

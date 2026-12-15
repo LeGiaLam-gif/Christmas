@@ -1,14 +1,11 @@
-import {
-  APP_STATES,
-  PERSONALIZATION,
-  SNOW_TIMELINE,
-} from '../config.js';
+import { APP_STATES, PERSONALIZATION } from '../config.js';
 
 /**
- * Manages:
- * - Main TREE Playfair Display title, subtitle & bottom click-to-unwrap invite
- * - SNOW top-left Cormorant Garamond italic reveal after 2.0s (with thin rule & subline)
- * - Switching cleanly between right-corner main controls and bottom-left SNOW controls
+ * Manages all HUD copy & interactive story-flow buttons strictly from config.js:
+ * - TREE: Playfair Display title, subtitle & bottom unwrap hint button
+ * - EXPLODE (after viewedCount >= 1): 0.8s smooth fade-in of "Continue to the final scene ✦" <button>
+ * - PHOTO: subtle slender "Click anywhere to close" / "Tap anywhere to close" (opacity 0.5)
+ * - SNOW (Stage 4: 2.2-3.0s): Cormorant Garamond quote + bottom-left controls ("↺" Xem lại từ đầu & camera)
  */
 export class StoryOverlay {
   constructor() {
@@ -19,19 +16,42 @@ export class StoryOverlay {
     this.clickHintEl = document.getElementById('tree-click-hint');
     this.clickHintTextEl = document.getElementById('tree-click-hint-text');
 
+    this.continueBtnEl = document.getElementById('btn-continue-snow');
+    this.continueBtnTextEl = document.getElementById('continue-snow-hint-text');
+
+    this.photoCloseHintEl = document.getElementById('photo-close-hint');
+
     this.storyContainerEl = document.getElementById('story-container');
     this.storyQuoteEl = document.getElementById('story-quote');
     this.storySublineEl = document.getElementById('story-subline');
 
     this.mainControlsEl = document.getElementById('main-controls');
     this.snowControlsEl = document.getElementById('snow-controls');
+    this.replayBtnEl = document.getElementById('btn-snow-back');
     this.handWidgetEl = document.getElementById('hand-widget');
 
+    this.isTouchMode = this._detectTouchCapability();
     this.hasTriggeredReveal = false;
     this.currentState = APP_STATES.TREE;
 
     this._initContent();
     this.onStateChange(APP_STATES.TREE);
+  }
+
+  _detectTouchCapability() {
+    return (
+      typeof window !== 'undefined' &&
+      ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        'ontouchstart' in window ||
+        (navigator && navigator.maxTouchPoints > 0))
+    );
+  }
+
+  setTouchMode(isTouch) {
+    const next = Boolean(isTouch);
+    if (next === this.isTouchMode) return;
+    this.isTouchMode = next;
+    this._updateInputAwareCopy();
   }
 
   _initContent() {
@@ -41,13 +61,25 @@ export class StoryOverlay {
     if (this.subtitleEl) {
       this.subtitleEl.textContent = PERSONALIZATION.subtitle;
     }
-    if (this.clickHintTextEl) {
-      this._updateHintForInputType();
-      if (typeof window !== 'undefined' && window.matchMedia) {
-        const mq = window.matchMedia('(pointer: coarse)');
-        if (mq.addEventListener) {
-          mq.addEventListener('change', () => this._updateHintForInputType());
-        }
+    if (this.continueBtnTextEl) {
+      this.continueBtnTextEl.textContent =
+        PERSONALIZATION.continueFinalHint || 'Continue to the final scene';
+    }
+    if (this.replayBtnEl) {
+      const label = PERSONALIZATION.replayLabel || 'Xem lại từ đầu';
+      this.replayBtnEl.title = label;
+      this.replayBtnEl.setAttribute('aria-label', label);
+    }
+
+    this._updateInputAwareCopy();
+
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      const mq = window.matchMedia('(pointer: coarse)');
+      if (mq.addEventListener) {
+        mq.addEventListener('change', () => {
+          this.isTouchMode = this._detectTouchCapability();
+          this._updateInputAwareCopy();
+        });
       }
     }
 
@@ -69,17 +101,19 @@ export class StoryOverlay {
     }
   }
 
-  _updateHintForInputType() {
-    if (!this.clickHintTextEl) return;
-    const isTouch =
-      typeof window !== 'undefined' &&
-      ((window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-        'ontouchstart' in window ||
-        (navigator && navigator.maxTouchPoints > 0));
-    const baseHint = PERSONALIZATION.clickHint || 'Click the tree to unwrap the magic';
-    this.clickHintTextEl.textContent = isTouch
-      ? baseHint.replace(/^Click\b/i, 'Tap')
-      : baseHint;
+  _updateInputAwareCopy() {
+    if (this.clickHintTextEl) {
+      const baseHint = PERSONALIZATION.clickHint || 'Click the tree to unwrap the magic';
+      this.clickHintTextEl.textContent = this.isTouchMode
+        ? baseHint.replace(/^Click\b/i, 'Tap')
+        : baseHint;
+    }
+
+    if (this.photoCloseHintEl) {
+      this.photoCloseHintEl.textContent = this.isTouchMode
+        ? PERSONALIZATION.photoCloseHintTouch || 'Tap anywhere to close'
+        : PERSONALIZATION.photoCloseHint || 'Click anywhere to close';
+    }
   }
 
   onStateChange(nextState) {
@@ -97,18 +131,28 @@ export class StoryOverlay {
       this.clickHintEl.classList.toggle('is-hidden', !isTree);
     }
 
+    // Hide continue button immediately whenever leaving EXPLODE or starting transition
+    if (this.continueBtnEl) {
+      this.continueBtnEl.classList.add('is-hidden');
+    }
+
+    if (this.photoCloseHintEl) {
+      this.photoCloseHintEl.classList.toggle('is-hidden', !isPhoto);
+    }
+
     if (this.mainControlsEl) {
       this.mainControlsEl.hidden = isSnow;
     }
-    if (this.snowControlsEl) {
-      this.snowControlsEl.hidden = !isSnow;
-    }
+
     if (this.handWidgetEl) {
       this.handWidgetEl.classList.toggle('is-snow-layout', isSnow);
     }
 
     if (!isSnow) {
       this._resetStoryReveal();
+    } else if (this.snowControlsEl) {
+      // Wait for Stage 4 (2.2-3.0s) before fading in the 2 bottom-left SNOW buttons
+      this.snowControlsEl.classList.add('is-hidden');
     }
   }
 
@@ -117,6 +161,9 @@ export class StoryOverlay {
     if (this.storyContainerEl) {
       this.storyContainerEl.classList.remove('is-visible');
     }
+    if (this.snowControlsEl) {
+      this.snowControlsEl.classList.add('is-hidden');
+    }
   }
 
   _triggerStoryReveal() {
@@ -124,13 +171,36 @@ export class StoryOverlay {
     if (this.storyContainerEl) {
       this.storyContainerEl.classList.add('is-visible');
     }
+    if (this.snowControlsEl) {
+      this.snowControlsEl.classList.remove('is-hidden');
+    }
   }
 
-  update(state, snowTime) {
+  update(stateMachine) {
+    const state = stateMachine.state;
+    const locked = stateMachine.isTransitioning;
+
+    // Opening TREE button hides softly while transitioning out, shows cleanly when settled in TREE
+    if (this.clickHintEl) {
+      this.clickHintEl.classList.toggle('is-hidden', state !== APP_STATES.TREE || locked);
+    }
+
+    // EXPLODE continue button fades in over 0.8s ONLY after viewing >= 1 photo and settling back in EXPLODE
+    if (this.continueBtnEl) {
+      const showContinue = stateMachine.canContinueToSnow;
+      this.continueBtnEl.classList.toggle('is-hidden', !showContinue);
+    }
+
+    // Subtle PHOTO close hint shown cleanly when viewing a zoomed photo
+    if (this.photoCloseHintEl) {
+      this.photoCloseHintEl.classList.toggle('is-hidden', state !== APP_STATES.PHOTO);
+    }
+
+    // SNOW Stage 4 (2.2-3.0s): fade in editorial quote + 2 bottom-left controls smoothly
     if (
       state === APP_STATES.SNOW &&
       !this.hasTriggeredReveal &&
-      snowTime >= SNOW_TIMELINE.messageDelaySeconds
+      stateMachine.storyUiBlend > 0.02
     ) {
       this._triggerStoryReveal();
     }

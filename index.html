@@ -45,6 +45,17 @@
       <span class="hint-text" id="tree-click-hint-text">Click the tree to unwrap the magic</span>
       <span class="hint-sparkle" aria-hidden="true">✦</span>
     </button>
+
+    <!-- Bottom-center EXPLODE unlock button (fades in 0.8s after viewing >= 1 Polaroid) -->
+    <button type="button" class="tree-click-hint continue-snow-hint is-hidden" id="btn-continue-snow">
+      <span class="hint-text" id="continue-snow-hint-text">Continue to the final scene</span>
+      <span class="hint-sparkle" aria-hidden="true">✦</span>
+    </button>
+
+    <!-- Subtle bottom-center PHOTO close hint (opacity 0.5, slender typography) -->
+    <p class="photo-close-hint is-hidden" id="photo-close-hint" aria-live="polite">
+      Click anywhere to close
+    </p>
   </div>
 
   <!-- Layer 3: Offscreen Webcam Video, On-Demand Hand Skeleton & Minimal Round Controls -->
@@ -79,12 +90,10 @@
       </button>
     </div>
 
-    <!-- SNOW scene bottom-left controls: Back to TREE & Camera -->
-    <div class="snow-controls" id="snow-controls" hidden>
-      <button type="button" class="icon-circle-btn" id="btn-snow-back" title="Back to Tree" aria-label="Back to Tree">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="m15 18-6-6 6-6" />
-        </svg>
+    <!-- SNOW scene bottom-left controls: Replay from beginning (↺) & Camera -->
+    <div class="snow-controls is-hidden" id="snow-controls">
+      <button type="button" class="icon-circle-btn" id="btn-snow-back" title="Xem lại từ đầu" aria-label="Xem lại từ đầu">
+        <span class="replay-glyph" aria-hidden="true">↺</span>
       </button>
       <button type="button" class="icon-circle-btn" id="btn-snow-webcam" title="Toggle Hand Tracking Camera" aria-label="Toggle Camera">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

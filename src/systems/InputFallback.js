@@ -3,14 +3,14 @@ import { APP_STATES, treeView } from '../config.js';
 
 /**
  * Mouse, Touch & Keyboard controls (works 100% independently of webcam):
- * - Key `1` = TREE, `2` = EXPLODE, `3` = PHOTO, `4` = SNOW, `Esc` = back
- * - UI 1 (TREE) smooth zoom:
- *   - Mouse wheel / trackpad scroll = zoom in/out smoothly
- *   - Two-finger pinch on touchscreens = zoom in/out smoothly
- *   - Keys `+`/`=` (zoom in), `-` (zoom out), `0` (reset to treeView.defaultZoom)
- * - Drag mouse / 1-finger drag = rotate islandGroup (resumes 60s/rev auto-spin on release)
- * - Click / tap directly on the tree in TREE (not a drag/pinch) = EXPLODE
- * - Click Polaroid in EXPLODE/PHOTO = PHOTO (click empty background in PHOTO = EXPLODE)
+ * - Enforces strict transition lock (`stateMachine.isTransitioning`) on all keys, clicks, drags, wheel & taps.
+ * - Key `1` = TREE (replay), `2` = EXPLODE, `3` = PHOTO, `4` = SNOW, `Esc` = back (keys work anytime when unlocked).
+ * - Mouse / Touch full story flow:
+ *   - TREE: click/tap tree (or button) -> EXPLODE; drag = rotate & pitch; wheel/pinch = zoom.
+ *   - EXPLODE: click/tap Polaroid -> PHOTO (priority over island); after viewedCount >= 1,
+ *     hovering island or rings shows pointer cursor and clicking/tapping them enters SNOW (exact Key 4 handler).
+ *     Drags (> 6px movement) never trigger click actions.
+ *   - PHOTO: click/tap ANYWHERE (or Esc) closes back to EXPLODE without activating island underneath.
  */
 export class InputFallback {
   constructor({
@@ -19,20 +19,30 @@ export class InputFallback {
     stateMachine,
     polaroidGallery,
     treeHitTarget,
+    islandHitTargets,
     sceneManager,
     onToggleTree,
     onUnwrapTree,
+    onEnterSnow,
+    onReplayTree,
     onTreeHoverChange,
+    onDetectTouch,
+    getReducedMotion,
   }) {
     this.canvas = canvas;
     this.camera = camera;
     this.stateMachine = stateMachine;
     this.polaroidGallery = polaroidGallery;
     this.treeHitTarget = treeHitTarget || null;
+    this.islandHitTargets = Array.isArray(islandHitTargets) ? islandHitTargets : [];
     this.sceneManager = sceneManager || null;
     this.onToggleTree = onToggleTree || null;
     this.onUnwrapTree = onUnwrapTree || null;
+    this.onEnterSnow = onEnterSnow || null;
+    this.onReplayTree = onReplayTree || null;
     this.onTreeHoverChange = onTreeHoverChange || null;
+    this.onDetectTouch = onDetectTouch || null;
+    this.getReducedMotion = getReducedMotion || (() => false);
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
@@ -48,6 +58,7 @@ export class InputFallback {
     this.lastX = 0;
     this.lastY = 0;
     this.isTreeHovered = false;
+    this._interactiveCursor = false;
 
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onWheel = this._handleWheel.bind(this);
@@ -65,14 +76,22 @@ export class InputFallback {
     window.addEventListener('pointercancel', this._onPointerUp);
   }
 
+  _setPointerCursor(active) {
+    const next = Boolean(active);
+    if (next === this._interactiveCursor) return;
+    this._interactiveCursor = next;
+    this.canvas.style.cursor = next ? 'pointer' : '';
+  }
+
   _setTreeHovered(hovered) {
     const next = Boolean(hovered);
-    if (next === this.isTreeHovered) return;
-    this.isTreeHovered = next;
-    this.canvas.style.cursor = next ? 'pointer' : '';
-    if (this.onTreeHoverChange) {
-      this.onTreeHoverChange(next);
+    if (next !== this.isTreeHovered) {
+      this.isTreeHovered = next;
+      if (this.onTreeHoverChange) {
+        this.onTreeHoverChange(next);
+      }
     }
+    this._setPointerCursor(next);
   }
 
   _isTouchDevice() {
@@ -85,6 +104,7 @@ export class InputFallback {
 
   _handlePointerLeave() {
     this._setTreeHovered(false);
+    this._setPointerCursor(false);
     if (this.sceneManager) {
       this.sceneManager.setTreeHoverPitchDeg(0);
     }
@@ -97,6 +117,7 @@ export class InputFallback {
   }
 
   _handleWheel(e) {
+    if (this.stateMachine.isTransitioning) return;
     if (this.stateMachine.state !== APP_STATES.TREE || !this.sceneManager) return;
     e.preventDefault();
     const factor = Math.exp(-e.deltaY * treeView.wheelSensitivity);
@@ -108,21 +129,38 @@ export class InputFallback {
       return;
     }
 
+    // Strict transition lock: ignore ALL keyboard controls while any transition is running
+    if (this.stateMachine.isTransitioning) return;
+
+    const reducedMotion = Boolean(this.getReducedMotion());
+
     switch (e.key) {
       case '1':
-        this.stateMachine.setState(APP_STATES.TREE);
+        if (this.onReplayTree) {
+          this.onReplayTree();
+        } else {
+          this.stateMachine.setState(APP_STATES.TREE, { reducedMotion });
+        }
         break;
       case '2':
-        this.stateMachine.setState(APP_STATES.EXPLODE);
+        this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion });
         break;
       case '3':
-        this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: -1 });
+        this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: -1, reducedMotion });
         break;
       case '4':
-        this.stateMachine.setState(APP_STATES.SNOW);
+        if (this.onEnterSnow) {
+          this.onEnterSnow();
+        } else {
+          this.stateMachine.setState(APP_STATES.SNOW, { reducedMotion });
+        }
         break;
       case 'Escape':
-        this.stateMachine.goBack();
+        if (this.stateMachine.state === APP_STATES.SNOW && this.onReplayTree) {
+          this.onReplayTree();
+        } else {
+          this.stateMachine.goBack({ reducedMotion });
+        }
         break;
       case '+':
       case '=':
@@ -163,7 +201,13 @@ export class InputFallback {
   }
 
   _handlePointerDown(e) {
+    if (e.pointerType === 'touch' && this.onDetectTouch) {
+      this.onDetectTouch(true);
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    // Strict transition lock: ignore pointer clicks/drags while a transition is running
+    if (this.stateMachine.isTransitioning) return;
 
     this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -174,9 +218,11 @@ export class InputFallback {
       this.dragStartY = e.clientY;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
-      this.stateMachine.isUserRotating = true;
+      if (this.stateMachine.state !== APP_STATES.SNOW && this.stateMachine.state !== APP_STATES.PHOTO) {
+        this.stateMachine.isUserRotating = true;
+      }
     } else if (this._activePointers.size === 2) {
-      // Entering 2-finger pinch zoom: suppress click-to-EXPLODE & pause drag spin
+      // Entering 2-finger pinch zoom: suppress click actions & pause drag spin
       this.dragMoved = true;
       this.isDragging = false;
       this.stateMachine.isUserRotating = false;
@@ -185,33 +231,57 @@ export class InputFallback {
   }
 
   _handlePointerMove(e) {
-    // Desktop mouse hover over the tree & gentle vertical look parallax in TREE state (strictly skipped on touchscreens)
+    if (this.stateMachine.isTransitioning) {
+      this._setTreeHovered(false);
+      this._setPointerCursor(false);
+      return;
+    }
+
+    // Desktop hover feedback (skipped on touchscreens)
     if (!this._activePointers.has(e.pointerId)) {
-      if (
-        e.pointerType === 'mouse' &&
-        !this._isTouchDevice() &&
-        this.stateMachine.state === APP_STATES.TREE &&
-        e.target === this.canvas
-      ) {
+      if (e.pointerType === 'mouse' && !this._isTouchDevice() && e.target === this.canvas) {
         const rect = this.canvas.getBoundingClientRect();
         this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
-        if (this.sceneManager && treeView.hoverPitchDeg) {
-          // Moving mouse UP raises camera slightly to peek down at snow; moving DOWN peeks up toward underside
-          this.sceneManager.setTreeHoverPitchDeg(this.pointerNDC.y * treeView.hoverPitchDeg);
-        }
-
-        if (this.treeHitTarget) {
+        if (this.stateMachine.state === APP_STATES.TREE) {
+          if (this.sceneManager && treeView.hoverPitchDeg) {
+            this.sceneManager.setTreeHoverPitchDeg(this.pointerNDC.y * treeView.hoverPitchDeg);
+          }
+          if (this.treeHitTarget) {
+            this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+            const hits = this.raycaster.intersectObject(this.treeHitTarget, false);
+            this._setTreeHovered(hits.length > 0);
+          }
+        } else if (this.stateMachine.state === APP_STATES.EXPLODE) {
+          this._setTreeHovered(false);
           this.raycaster.setFromCamera(this.pointerNDC, this.camera);
-          const hits = this.raycaster.intersectObject(this.treeHitTarget, false);
-          this._setTreeHovered(hits.length > 0);
+          const photoHits = this.raycaster.intersectObjects(
+            this.polaroidGallery.getInteractiveMeshes(),
+            false
+          );
+          if (photoHits.length > 0) {
+            this._setPointerCursor(true);
+          } else if (this.stateMachine.canContinueToSnow && this.islandHitTargets.length > 0) {
+            const islandHits = this.raycaster.intersectObjects(this.islandHitTargets, false);
+            this._setPointerCursor(islandHits.length > 0);
+          } else {
+            this._setPointerCursor(false);
+          }
+        } else if (this.stateMachine.state === APP_STATES.PHOTO) {
+          this._setTreeHovered(false);
+          this._setPointerCursor(true);
+        } else {
+          this._setTreeHovered(false);
+          this._setPointerCursor(false);
         }
       } else {
         this._setTreeHovered(false);
+        this._setPointerCursor(false);
       }
       return;
     }
+
     this._setTreeHovered(false);
     this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -237,22 +307,22 @@ export class InputFallback {
     this.lastX = e.clientX;
     this.lastY = e.clientY;
 
+    // Movement exceeding 6px classifies gesture as drag (never triggers click action)
     if (Math.hypot(e.clientX - this.dragStartX, e.clientY - this.dragStartY) > 6) {
       this.dragMoved = true;
     }
 
-    if (this.stateMachine.state !== APP_STATES.PHOTO) {
+    if (
+      this.stateMachine.state === APP_STATES.TREE ||
+      this.stateMachine.state === APP_STATES.EXPLODE
+    ) {
       const nextRotY = this.stateMachine.targetRotY + dx * 0.0075;
       if (this.stateMachine.state === APP_STATES.TREE && this.sceneManager) {
-        // Dragging vertically orbits the camera smoothly up (top-down) and down (underneath view)
         const pitchSens = treeView.dragPitchSensitivity ?? 0.24;
         this.sceneManager.addTreePitchDeg(dy * pitchSens);
         this.stateMachine.setPanTarget(nextRotY, 0);
       } else {
-        const nextRotX =
-          this.stateMachine.state === APP_STATES.EXPLODE
-            ? this.stateMachine.targetRotX + dy * 0.0045
-            : 0;
+        const nextRotX = this.stateMachine.targetRotX + dy * 0.0045;
         this.stateMachine.setPanTarget(nextRotY, nextRotX);
       }
     }
@@ -262,7 +332,6 @@ export class InputFallback {
     if (!this._activePointers.has(e.pointerId)) return;
     this._activePointers.delete(e.pointerId);
 
-    // If lifting one finger out of a 2-finger pinch, reset remaining finger baseline cleanly
     if (this._activePointers.size === 1) {
       const remaining = this._activePointers.values().next().value;
       this.lastX = remaining.x;
@@ -274,11 +343,23 @@ export class InputFallback {
     if (this._activePointers.size > 0) return;
 
     const wasDragging = this.isDragging;
+    const moved = this.dragMoved;
     this.isDragging = false;
     this.stateMachine.isUserRotating = false;
     this._lastPinchDist = 0;
 
-    if (!wasDragging || this.dragMoved) return;
+    // Strict transition lock & drag guard (> 6px drag is never treated as a click/tap)
+    if (!wasDragging || moved || this.stateMachine.isTransitioning) return;
+
+    const reducedMotion = Boolean(this.getReducedMotion());
+
+    // PHOTO state: clicking/tapping ANYWHERE closes the zoomed photo back to EXPLODE
+    // and strictly NEVER activates the island underneath!
+    if (this.stateMachine.state === APP_STATES.PHOTO) {
+      this._setPointerCursor(false);
+      this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion });
+      return;
+    }
 
     const rect = this.canvas.getBoundingClientRect();
     this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -286,7 +367,7 @@ export class InputFallback {
 
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
-    // In TREE state: clicking directly on the tree runs the exact shared unwrap handler
+    // TREE state: clicking/tapping the tree runs the shared unwrap handler
     if (this.stateMachine.state === APP_STATES.TREE && this.treeHitTarget) {
       const treeHits = this.raycaster.intersectObject(this.treeHitTarget, false);
       if (treeHits.length > 0) {
@@ -294,32 +375,35 @@ export class InputFallback {
         if (this.onUnwrapTree) {
           this.onUnwrapTree();
         } else {
-          this.stateMachine.setState(APP_STATES.EXPLODE);
+          this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion });
         }
         return;
       }
     }
 
-    // In EXPLODE / PHOTO: clicking a Polaroid focuses it; clicking empty space exits PHOTO
-    if (
-      this.stateMachine.state === APP_STATES.EXPLODE ||
-      this.stateMachine.state === APP_STATES.PHOTO
-    ) {
-      const meshes = this.polaroidGallery.getInteractiveMeshes();
-      const hits = this.raycaster.intersectObjects(meshes, false);
+    // EXPLODE state:
+    // Priority 1: Polaroid photo hit opens that photo
+    // Priority 2 (only when viewedCount >= 1): Snow island or 2 luminous rings hit enters SNOW (same handler as Key 4)
+    if (this.stateMachine.state === APP_STATES.EXPLODE) {
+      const photoMeshes = this.polaroidGallery.getInteractiveMeshes();
+      const photoHits = this.raycaster.intersectObjects(photoMeshes, false);
 
-      if (hits.length > 0) {
-        const hitIndex = hits[0].object.userData.polaroidIndex;
-        if (
-          this.stateMachine.state === APP_STATES.PHOTO &&
-          this.polaroidGallery.activeIndex === hitIndex
-        ) {
-          this.stateMachine.setState(APP_STATES.EXPLODE);
-        } else {
-          this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: hitIndex });
+      if (photoHits.length > 0) {
+        const hitIndex = photoHits[0].object.userData.polaroidIndex;
+        this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: hitIndex, reducedMotion });
+        return;
+      }
+
+      if (this.stateMachine.canContinueToSnow && this.islandHitTargets.length > 0) {
+        const islandHits = this.raycaster.intersectObjects(this.islandHitTargets, false);
+        if (islandHits.length > 0) {
+          this._setPointerCursor(false);
+          if (this.onEnterSnow) {
+            this.onEnterSnow();
+          } else {
+            this.stateMachine.setState(APP_STATES.SNOW, { reducedMotion });
+          }
         }
-      } else if (this.stateMachine.state === APP_STATES.PHOTO) {
-        this.stateMachine.setState(APP_STATES.EXPLODE);
       }
     }
   }

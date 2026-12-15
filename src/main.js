@@ -1,6 +1,14 @@
 import * as THREE from 'three';
-import { APP_STATES, GESTURES, HAND_CONFIG, light, tree, treeView } from './config.js';
-import { SceneManager, getSnowMoundHeight } from './core/SceneManager.js';
+import {
+  APP_STATES,
+  GESTURES,
+  HAND_CONFIG,
+  TREE_CONFIG,
+  light,
+  tree,
+  treeView,
+} from './config.js';
+import { SceneManager } from './core/SceneManager.js';
 import { PostProcessing } from './core/PostProcessing.js';
 import { StateMachine } from './core/StateMachine.js';
 import { HandTracker } from './systems/HandTracker.js';
@@ -12,7 +20,7 @@ import { PolaroidGallery } from './actors/PolaroidGallery.js';
 import { PointCloudCharacters } from './actors/PointCloudCharacters.js';
 import { Starfield } from './layers/Starfield.js';
 import { SnowIsland } from './layers/SnowIsland.js';
-import { SnowSystem } from './layers/SnowSystem.js';
+import { SnowSystem, getWideSnowHeight } from './layers/SnowSystem.js';
 import { DistantVillage } from './layers/DistantVillage.js';
 import { HandSkeletonCanvas } from './ui/HandSkeletonCanvas.js';
 import { StoryOverlay } from './ui/StoryOverlay.js';
@@ -30,6 +38,7 @@ class ChristmasExperienceApp {
     this.btnSnowBack = document.getElementById('btn-snow-back');
     this.btnSnowWebcam = document.getElementById('btn-snow-webcam');
     this.treeClickHintEl = document.getElementById('tree-click-hint');
+    this.continueSnowBtnEl = document.getElementById('btn-continue-snow');
 
     this.clock = new THREE.Clock();
     this.elapsedTime = 0;
@@ -62,9 +71,56 @@ class ChristmasExperienceApp {
     this._initWorld();
     this._initSystems();
     this._initUIEvents();
+    this._exposeDiagnostics();
 
     this._animate = this._animate.bind(this);
     requestAnimationFrame(this._animate);
+  }
+
+  _exposeDiagnostics() {
+    if (typeof window === 'undefined') return;
+    window.__christmasDebug = {
+      getSnapshot: () => ({
+        state: this.stateMachine.state,
+        viewedCount: this.stateMachine.viewedCount,
+        isTransitioning: this.stateMachine.isTransitioning,
+        canContinueToSnow: this.stateMachine.canContinueToSnow,
+        progress: this.stateMachine.progress,
+        snowBlend: this.stateMachine.snowBlend,
+        islandDissolve: this.stateMachine.islandDissolve,
+        girlOpacity: this.stateMachine.girlOpacity,
+        landscapeBlend: this.stateMachine.landscapeBlend,
+        storyUiBlend: this.stateMachine.storyUiBlend,
+        foliageCount: this.christmasTree.foliagePoints.geometry.getAttribute('position').count,
+        trunkCount: this.christmasTree.trunkPoints.geometry.getAttribute('position').count,
+        treeVisible: this.christmasTree.group.visible,
+        islandVisible: this.snowIsland.group.visible,
+        ringsVisible: this.snowIsland.ringsGroup.visible,
+        girlVisible: this.pointCloudCharacters.group.visible,
+        villageVisible: this.distantVillage.group.visible,
+        activePhotoIndex: this.polaroidGallery.activeIndex,
+      }),
+      getCardScreenPoints: () => {
+        const cam = this.sceneManager.camera;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const v = new THREE.Vector3();
+        this.polaroidGallery.group.updateWorldMatrix(true, true);
+        return this.polaroidGallery.cards
+          .filter((c) => c.group.visible)
+          .map((c) => {
+            c.group.getWorldPosition(v).project(cam);
+            return {
+              index: c.index,
+              x: Math.round((v.x * 0.5 + 0.5) * w),
+              y: Math.round((-v.y * 0.5 + 0.5) * h),
+              z: v.z,
+            };
+          })
+          .filter((p) => p.z > -1 && p.z < 1 && p.x > 40 && p.x < w - 40 && p.y > 90 && p.y < h - 120)
+          .sort((a, b) => a.z - b.z);
+      },
+    };
   }
 
   _initCore() {
@@ -173,22 +229,37 @@ class ChristmasExperienceApp {
       stateMachine: this.stateMachine,
       polaroidGallery: this.polaroidGallery,
       treeHitTarget: this.treeHitMesh,
+      islandHitTargets: this.snowIsland.getInteractiveMeshes(),
       sceneManager: this.sceneManager,
       onToggleTree: () => {
         this.christmasTree.group.visible = !this.christmasTree.group.visible;
       },
       onUnwrapTree: () => this.unwrapTreeFromMain(),
+      onEnterSnow: () => this.enterSnowScene(),
+      onReplayTree: () => this.replayFromBeginning(),
       onTreeHoverChange: (hovered) => {
         this.isTreeHovered = hovered;
       },
+      onDetectTouch: (isTouch) => {
+        this.storyOverlay.setTouchMode(isTouch);
+      },
+      getReducedMotion: () => this.reducedMotion,
     });
 
-    this.stateMachine.onStateChange((nextState, _prevState, options) => {
+    this.stateMachine.onStateChange((nextState, prevState, options) => {
       this.storyOverlay.onStateChange(nextState);
 
       if (nextState !== APP_STATES.TREE) {
         this.isTreeHovered = false;
         this.webglCanvas.style.cursor = '';
+      }
+
+      if (nextState === APP_STATES.TREE && prevState === APP_STATES.SNOW) {
+        // Full replay reset: camera, 5-turn tracker, hover state & active photo index
+        this.sceneManager.resetForReplay();
+        this.treeNetYawRad = 0;
+        this._hasTriggeredAutoViewSwitch = false;
+        this.polaroidGallery.clearActive();
       }
 
       if (nextState === APP_STATES.PHOTO) {
@@ -206,14 +277,44 @@ class ChristmasExperienceApp {
   }
 
   /**
-   * Shared unwrap action triggered identically by clicking the 3D tree OR clicking the hint <button>.
+   * Shared unwrap action triggered identically by clicking/tapping the 3D tree OR the opening hint <button>.
    */
   unwrapTreeFromMain() {
+    if (this.stateMachine.isTransitioning) return;
     if (this.stateMachine.state === APP_STATES.TREE) {
       this.isTreeHovered = false;
       this.webglCanvas.style.cursor = '';
-      this.stateMachine.setState(APP_STATES.EXPLODE);
+      this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion: this.reducedMotion });
     }
+  }
+
+  /**
+   * Single shared SNOW trigger called identically by Key 4, "Continue to the final scene ✦" button,
+   * clicking/tapping the snow island or 2 luminous rings in EXPLODE, and the PEACE hand gesture.
+   */
+  enterSnowScene() {
+    if (this.stateMachine.isTransitioning) return;
+    this.isTreeHovered = false;
+    this.webglCanvas.style.cursor = '';
+    this.stateMachine.setState(APP_STATES.SNOW, { reducedMotion: this.reducedMotion });
+  }
+
+  /**
+   * Shared replay action ("↺" Xem lại từ đầu, Key 1, or FIST/Esc from SNOW):
+   * Returns cleanly to TREE with viewedCount = 0, restored island/rings/photos/camera/auto-spin,
+   * and cleared girl/village/story text.
+   */
+  replayFromBeginning() {
+    if (this.stateMachine.isTransitioning) return;
+    this.isTreeHovered = false;
+    this.webglCanvas.style.cursor = '';
+    if (this.stateMachine.state === APP_STATES.TREE) {
+      this.sceneManager.resetForReplay();
+      this.treeNetYawRad = 0;
+      this._hasTriggeredAutoViewSwitch = false;
+      return;
+    }
+    this.stateMachine.setState(APP_STATES.TREE, { reducedMotion: this.reducedMotion });
   }
 
   _initUIEvents() {
@@ -231,13 +332,20 @@ class ChristmasExperienceApp {
 
     if (this.btnSnowBack) {
       this.btnSnowBack.addEventListener('click', () => {
-        this.stateMachine.setState(APP_STATES.TREE);
+        this.replayFromBeginning();
       });
     }
 
     if (this.treeClickHintEl) {
       this.treeClickHintEl.addEventListener('click', () => {
         this.unwrapTreeFromMain();
+      });
+    }
+
+    if (this.continueSnowBtnEl) {
+      this.continueSnowBtnEl.addEventListener('click', () => {
+        if (!this.stateMachine.canContinueToSnow) return;
+        this.enterSnowScene();
       });
     }
   }
@@ -267,6 +375,9 @@ class ChristmasExperienceApp {
       this.lastGestureResult = this.gestureClassifier.update(landmarks);
       this.handSkeletonCanvas.draw(landmarks, this.lastGestureResult.gesture, true);
 
+      // Strict transition lock: keep drawing hand skeleton, but block ALL gesture state changes while transitioning
+      if (this.stateMachine.isTransitioning) return;
+
       if (this.lastGestureResult.detected) {
         this.lastHandSeenMs = nowMs;
 
@@ -278,14 +389,15 @@ class ChristmasExperienceApp {
               this.stateMachine.setState(APP_STATES.PHOTO, {
                 photoIndex: -1,
                 fromHand: true,
+                reducedMotion: this.reducedMotion,
               });
             }
           } else if (g === GESTURES.OPEN_PALM) {
-            this.stateMachine.setState(APP_STATES.EXPLODE);
+            this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion: this.reducedMotion });
           } else if (g === GESTURES.FIST) {
-            this.stateMachine.setState(APP_STATES.TREE);
+            this.replayFromBeginning();
           } else if (g === GESTURES.PEACE) {
-            this.stateMachine.setState(APP_STATES.SNOW);
+            this.enterSnowScene();
           }
         }
 
@@ -294,15 +406,17 @@ class ChristmasExperienceApp {
           this.zoomTriggeredByHand &&
           this.lastGestureResult.gesture !== GESTURES.PINCH
         ) {
-          this.stateMachine.setState(APP_STATES.EXPLODE);
+          this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion: this.reducedMotion });
         }
       } else if (
         this.stateMachine.state === APP_STATES.PHOTO &&
         this.zoomTriggeredByHand
       ) {
-        this.stateMachine.setState(APP_STATES.EXPLODE);
+        this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion: this.reducedMotion });
       }
     }
+
+    if (this.stateMachine.isTransitioning) return;
 
     if (
       this.lastGestureResult.detected &&
@@ -321,7 +435,7 @@ class ChristmasExperienceApp {
       this.stateMachine.state !== APP_STATES.TREE &&
       nowMs - this.lastHandSeenMs >= HAND_CONFIG.lostHandTimeoutSeconds * 1000
     ) {
-      this.stateMachine.setState(APP_STATES.TREE);
+      this.replayFromBeginning();
     }
   }
 
@@ -339,7 +453,7 @@ class ChristmasExperienceApp {
     this.treeHoverBlend += (hoverTarget - this.treeHoverBlend) * (1.0 - Math.exp(-7.0 * dt));
     const hoverSpinScale = 1.0 - 0.70 * this.treeHoverBlend;
     const autoSpinMultiplier = this.reducedMotion ? hoverSpinScale * 0.25 : hoverSpinScale;
-    this.stateMachine.update(dt, { autoSpinMultiplier });
+    this.stateMachine.update(dt, { autoSpinMultiplier, reducedMotion: this.reducedMotion });
 
     // Track net signed 360-deg rotations relative to starting reference point in TREE.
     // Wait until the user releases mouse drag (!isUserRotating) before starting the smooth glide
@@ -358,6 +472,7 @@ class ChristmasExperienceApp {
       if (
         !this._hasTriggeredAutoViewSwitch &&
         targetTurns > 0 &&
+        !this.stateMachine.isTransitioning &&
         !this.stateMachine.isUserRotating &&
         Math.abs(this.treeNetYawRad) >= targetTurns * Math.PI * 2.0
       ) {
@@ -367,35 +482,43 @@ class ChristmasExperienceApp {
     }
     this._wasInTreeState = inTreeNow;
 
-    // 2b. Auto-framed (and user-zoomed) camera strictly in TREE; restores exact legacy camera in EXPLODE/PHOTO/SNOW
+    // 2b. Smooth camera across TREE auto-framing, EXPLODE/PHOTO legacy pose, and eye-level SNOW pose (1.2-2.5s)
     const treeCamWeight = Math.max(
       0.0,
-      1.0 - Math.max(this.stateMachine.progress, this.stateMachine.snowBlend)
+      1.0 - Math.max(this.stateMachine.progress, this.stateMachine.islandDissolve, this.stateMachine.snowCamBlend)
     );
-    this.sceneManager.applyCameraForState(treeCamWeight, dt, this.reducedMotion);
+    this.sceneManager.applyCameraForState(
+      treeCamWeight,
+      dt,
+      this.reducedMotion,
+      this.stateMachine.snowCamBlend
+    );
 
     // 3. Radial Night Space & Cluster Transforms
     this.sceneManager.updateAtmosphere(
-      this.stateMachine.snowBlend,
+      this.stateMachine.landscapeBlend,
       this.stateMachine.treeOffsetX
     );
     this.islandGroup.position.x = this.stateMachine.treeOffsetX;
     this.islandGroup.scale.setScalar(this.stateMachine.treeScale);
-    // Keep island rim nestled seamlessly into the wide snow ground when scaled & shifted right in SNOW;
-    // in TREE, float the entire islandGroup gently up & down on a calm 6-second sine cycle (disabled in reduced motion)
-    const originGroundY = getSnowMoundHeight(0, 0);
-    const wideSnowY = -3.68;
-    const snowAnchorY =
-      (wideSnowY - originGroundY * this.stateMachine.treeScale) * this.stateMachine.snowBlend;
+
+    // Ground the reformed full Christmas tree solidly into the wide snow plain in SNOW (zero floating gap);
+    // in TREE, gently float islandGroup on a calm 6s sine cycle (disabled under reduced-motion or SNOW)
+    const wideGroundY = getWideSnowHeight(this.stateMachine.treeOffsetX, 0);
+    const trunkWorldBottomOffset = TREE_CONFIG.trunkBottomY * this.stateMachine.treeScale;
+    const snowGroundAnchorY =
+      (wideGroundY - trunkWorldBottomOffset - 0.10) * this.stateMachine.landscapeBlend;
     const floatBobY = this.reducedMotion
       ? 0
-      : Math.sin((this.elapsedTime * Math.PI * 2.0) / 6.0) * 0.095 * treeCamWeight;
-    this.islandGroup.position.y = snowAnchorY + floatBobY;
-    // Rotate ONLY islandGroup around trunk axis; ringsGroup tracks position/bob & scale WITHOUT rotating!
+      : Math.sin((this.elapsedTime * Math.PI * 2.0) / 6.0) *
+        0.095 *
+        treeCamWeight *
+        (1.0 - this.stateMachine.islandDissolve);
+    this.islandGroup.position.y = snowGroundAnchorY + floatBobY;
+
+    // Rotate ONLY islandGroup around trunk axis; ringsGroup tracks position/sink & scale WITHOUT rotating!
     this.islandGroup.rotation.y = this.stateMachine.rotY;
     this.islandGroup.rotation.x = this.stateMachine.rotX * this.stateMachine.progress;
-    this.snowIsland.ringsGroup.position.copy(this.islandGroup.position);
-    this.snowIsland.ringsGroup.scale.copy(this.islandGroup.scale);
 
     // 4. Update 3D Actors & Layers
     const breathPeriod = Math.max(0.2, light.breathPeriod || 3.8);
@@ -406,7 +529,6 @@ class ChristmasExperienceApp {
     const lightBreath = 1.0 + (breathRaw - 1.0) * treeCamWeight;
 
     const ribbonHoverBoost = 1.0 + 0.15 * this.treeHoverBlend;
-
     const camPitchRad = this.sceneManager.getTreePitchRad() * treeCamWeight;
 
     this.starfield.update(this.elapsedTime);
@@ -421,40 +543,50 @@ class ChristmasExperienceApp {
     );
     this.snowIsland.update(
       this.elapsedTime,
-      this.stateMachine.snowBlend,
+      this.stateMachine.landscapeBlend,
       this.stateMachine.progress,
       lightBreath,
       this.reducedMotion,
-      this.sceneManager.camera
+      this.sceneManager.camera,
+      this.stateMachine.islandDissolve
     );
+    this.snowIsland.ringsGroup.position.set(
+      this.islandGroup.position.x,
+      this.islandGroup.position.y + (this.snowIsland.ringsSinkY || 0),
+      this.islandGroup.position.z
+    );
+    this.snowIsland.ringsGroup.scale.copy(this.islandGroup.scale);
+
     this.polaroidGallery.update(
       dt,
       this.elapsedTime,
       this.stateMachine,
-      this.sceneManager.camera
+      this.sceneManager.camera,
+      this.reducedMotion
     );
 
     // Independent falling snow (all states) + wide SNOW landscape + distant village + cream-gold girl
     this.snowSystem.update(
       dt,
       this.elapsedTime,
-      this.stateMachine.snowBlend,
+      this.stateMachine.landscapeBlend,
       this.stateMachine.progress,
       this.stateMachine.treeOffsetX
     );
     this.distantVillage.update(
       dt,
       this.elapsedTime,
-      this.stateMachine.snowBlend
+      this.stateMachine.landscapeBlend
     );
     this.pointCloudCharacters.update(
       this.elapsedTime,
-      this.stateMachine.snowTime,
-      this.stateMachine.snowBlend
+      this.stateMachine.girlConverge,
+      this.stateMachine.girlOpacity,
+      this.reducedMotion
     );
 
-    // 5. Snow Story 3s Blur-to-Sharp Text Overlay
-    this.storyOverlay.update(this.stateMachine.state, this.stateMachine.snowTime);
+    // 5. Story-Flow HUD Overlay (TREE hint, EXPLODE continue button, PHOTO close hint, SNOW quote + ↺ controls)
+    this.storyOverlay.update(this.stateMachine);
 
     // 6. Selective Bloom (star & spiral ribbon only, strength 0.6, radius 0.5) + ACES Filmic
     this.postProcessing.render();

@@ -305,6 +305,7 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
   uniform float uExplode;
   uniform float uTime;
   uniform float uReducedMotion;
+  uniform float uIslandAlpha;
 
   uniform vec4 uGiftShadows[MAX_GIFT_SHADOWS]; // xy = local xz, z = radius, w = opacity
   uniform int uGiftCount;
@@ -403,9 +404,8 @@ const SNOW_CAP_FRAGMENT_SHADER = /* glsl */ `
   }
 
   void main() {
-    // Early alpha discard in SNOW state skips all raymarching & noise on feathered outer rim pixels
-    float snowPlaneAlpha = 1.0 - smoothstep(0.32, 0.82, vSurfaceT);
-    float finalAlpha = mix(1.0, snowPlaneAlpha, uSnowBlend);
+    // Dissolve smoothly into mist during 0.0-0.6s of EXPLODE -> SNOW transition
+    float finalAlpha = uIslandAlpha;
     if (finalAlpha < 0.008) discard;
 
     vec3 P = vLocalPos;
@@ -533,6 +533,7 @@ const SPARKLE_VERTEX_SHADER = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uReducedMotion;
   uniform float uSparkle;
+  uniform float uOpacity;
 
   varying float vAlpha;
   varying float vWarmth;
@@ -546,7 +547,7 @@ const SPARKLE_VERTEX_SHADER = /* glsl */ `
     float glint = pow(wave, 4.8);
 
     float litGate = mix(0.04, 1.0, pow(clamp(aLitFactor, 0.0, 1.0), 1.35));
-    vAlpha = (0.28 + 0.72 * glint) * litGate * clamp(uSparkle, 0.0, 2.0);
+    vAlpha = (0.28 + 0.72 * glint) * litGate * clamp(uSparkle, 0.0, 2.0) * uOpacity;
     vWarmth = aWarmth;
 
     float distScale = 14.0 / max(-mvPosition.z, 2.0);
@@ -821,6 +822,7 @@ const ROCK_UNDERSIDE_FRAGMENT_SHADER = /* glsl */ `
   uniform float uRingY;
   uniform float uLightBreath;
   uniform float uRingGlow;
+  uniform float uIslandAlpha;
 
   uniform vec3 uUpperSlate;
   uniform vec3 uMidBasalt;
@@ -916,8 +918,9 @@ const ROCK_UNDERSIDE_FRAGMENT_SHADER = /* glsl */ `
       uGoldBounce * goldBounce * 0.065 * (0.94 + 0.08 * uLightBreath) +
       rimGlow;
 
-    // Solid opaque top 78% for crisp jagged silhouette & clean ring occlusion; soft misty dissolve at deepest tips
-    float alpha = 1.0 - smoothstep(0.76, 1.0, vDepth) * 0.58;
+    // Solid opaque top 78% for crisp jagged silhouette & clean ring occlusion; dissolves cleanly into mist in Stage 1
+    float alpha = (1.0 - smoothstep(0.76, 1.0, vDepth) * 0.58) * uIslandAlpha;
+    if (alpha < 0.006) discard;
     outColor = vec4(lit, alpha);
   }
 `;
@@ -1208,6 +1211,7 @@ export class SnowIsland {
         uExplode: { value: 0.0 },
         uTime: { value: 0.0 },
         uReducedMotion: { value: 0.0 },
+        uIslandAlpha: { value: 1.0 },
 
         uGiftShadows: { value: this._giftShadowUniforms },
         uGiftCount: { value: 0 },
@@ -1483,6 +1487,7 @@ export class SnowIsland {
         uRingY: { value: RIM_BASE_Y - 0.16 * R },
         uLightBreath: { value: 1.0 },
         uRingGlow: { value: islandStyle.ringGlow ?? 1.0 },
+        uIslandAlpha: { value: 1.0 },
         // True linear twilight-slate palette (auto-converted from sRGB hex by THREE.Color)
         uUpperSlate: { value: new THREE.Color(0x233d66) },
         uMidBasalt: { value: new THREE.Color(0x132443) },
@@ -1553,6 +1558,7 @@ export class SnowIsland {
         uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
         uReducedMotion: { value: 0 },
         uSparkle: { value: snow.sparkle ?? 1.0 },
+        uOpacity: { value: 1.0 },
       },
       transparent: true,
       depthWrite: false,
@@ -1969,6 +1975,8 @@ export class SnowIsland {
       emissiveIntensity: 0.42,
       roughness: 0.46,
       metalness: 0.12,
+      transparent: true,
+      opacity: 1.0,
     });
     this.giftBoxesMesh = new THREE.Mesh(mergedBoxGeo, mergedBoxMat);
     this.giftsGroup.add(this.giftBoxesMesh);
@@ -1983,6 +1991,8 @@ export class SnowIsland {
       emissiveIntensity: 0.48,
       metalness: 0.36,
       roughness: 0.28,
+      transparent: true,
+      opacity: 1.0,
     });
     this.giftRibbonsMesh = new THREE.Mesh(mergedRibbonGeo, mergedRibbonMat);
     this.giftsGroup.add(this.giftRibbonsMesh);
@@ -2053,6 +2063,13 @@ export class SnowIsland {
     this.group.add(this.bottomDustPoints);
   }
 
+  /**
+   * Returns clickable meshes for the snow island & 2 luminous rings (used in EXPLODE after viewedCount >= 1).
+   */
+  getInteractiveMeshes() {
+    return [this.snowCapMesh, this.rockMesh, this.ringHaloMesh];
+  }
+
   onResize() {
     const pr = Math.min(window.devicePixelRatio, 2);
     this.sparkleMaterial.uniforms.uPixelRatio.value = pr;
@@ -2066,13 +2083,27 @@ export class SnowIsland {
     explodeProgress = 0,
     lightBreath = 1.0,
     reducedMotion = false,
-    camera = null
+    camera = null,
+    islandDissolve = 0
   ) {
-    const treeOnly = Math.max(0.0, 1.0 - Math.max(snowBlend, explodeProgress) * 1.25);
-    const inSnowScene = snowBlend > 0.35;
-    this.rockMesh.visible = !inSnowScene;
-    this.snowCapMesh.userData.hideInBloom = inSnowScene;
-    this.rockMesh.userData.hideInBloom = inSnowScene;
+    // Island + 2 rings stay visible in TREE & EXPLODE/PHOTO, then gently sink & dissolve into mist over 0.0-0.6s into SNOW
+    const islandAlpha = Math.max(0.0, Math.min(1.0, 1.0 - islandDissolve));
+    const isVisible = islandAlpha > 0.01;
+    const sinkY = reducedMotion ? 0 : -0.62 * islandDissolve;
+    this.ringsSinkY = sinkY;
+
+    this.group.visible = isVisible;
+    this.group.position.y = sinkY;
+    this.ringsGroup.visible = isVisible;
+
+    if (!isVisible) {
+      return;
+    }
+
+    const fullyOpaque = islandAlpha > 0.92;
+    this.rockMesh.visible = true;
+    this.snowCapMesh.userData.hideInBloom = !fullyOpaque;
+    this.rockMesh.userData.hideInBloom = !fullyOpaque;
 
     if (camera) {
       this._camLocalTemp.copy(camera.position);
@@ -2089,7 +2120,9 @@ export class SnowIsland {
     this.rockMaterial.uniforms.uKeyLightLocal.value.copy(this._rockKeyLocal);
     this.rockMaterial.uniforms.uFillLightLocal.value.copy(this._rockFillLocal);
     this.rockMaterial.uniforms.uLightBreath.value = lightBreath;
-    this.rockMaterial.uniforms.uRingGlow.value = ringGlow * treeOnly;
+    this.rockMaterial.uniforms.uRingGlow.value = ringGlow * islandAlpha;
+    this.rockMaterial.uniforms.uIslandAlpha.value = islandAlpha;
+    this.rockMaterial.depthWrite = islandAlpha > 0.5;
 
     const u = this.snowCapMaterial.uniforms;
     u.uLightPos.value.y = CENTER_PEAK_Y + (snow.lightHeight ?? 0.55) * R;
@@ -2104,51 +2137,53 @@ export class SnowIsland {
     u.uExplode.value = explodeProgress;
     u.uTime.value = elapsedTime;
     u.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
-    this.snowCapMaterial.depthWrite = snowBlend < 0.35;
+    u.uIslandAlpha.value = islandAlpha;
+    this.snowCapMaterial.depthWrite = islandAlpha > 0.5;
 
     this.sparkleMaterial.uniforms.uTime.value = elapsedTime;
     this.sparkleMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
     this.sparkleMaterial.uniforms.uSparkle.value = snow.sparkle ?? 1.0;
+    this.sparkleMaterial.uniforms.uOpacity.value = islandAlpha;
 
-    // Aesthetic rings, golden mist aura & multi-scale stardust strictly visible only in TREE (zero residue in EXPLODE/PHOTO/SNOW)
-    this.ringsGroup.visible = treeOnly > 0.01;
-    if (this.ringsGroup.visible) {
-      const reducedVal = reducedMotion ? 1.0 : 0.0;
-      const uIn = this.innerRingMat.uniforms;
-      uIn.uTime.value = elapsedTime;
-      uIn.uOpacity.value = this.innerRingBaseOpacity * treeOnly;
-      uIn.uLightBreath.value = lightBreath;
-      uIn.uGlow.value = ringGlow;
-      uIn.uReducedMotion.value = reducedVal;
+    // Aesthetic rings, golden mist aura & multi-scale stardust fade cleanly with the island during 0.0-0.6s into SNOW
+    const reducedVal = reducedMotion ? 1.0 : 0.0;
+    const uIn = this.innerRingMat.uniforms;
+    uIn.uTime.value = elapsedTime;
+    uIn.uOpacity.value = this.innerRingBaseOpacity * islandAlpha;
+    uIn.uLightBreath.value = lightBreath;
+    uIn.uGlow.value = ringGlow;
+    uIn.uReducedMotion.value = reducedVal;
 
-      const uOut = this.outerRingMat.uniforms;
-      uOut.uTime.value = elapsedTime;
-      uOut.uOpacity.value = this.outerRingBaseOpacity * treeOnly;
-      uOut.uLightBreath.value = lightBreath;
-      uOut.uGlow.value = ringGlow;
-      uOut.uReducedMotion.value = reducedVal;
+    const uOut = this.outerRingMat.uniforms;
+    uOut.uTime.value = elapsedTime;
+    uOut.uOpacity.value = this.outerRingBaseOpacity * islandAlpha;
+    uOut.uLightBreath.value = lightBreath;
+    uOut.uGlow.value = ringGlow;
+    uOut.uReducedMotion.value = reducedVal;
 
-      const uHalo = this.ringHaloMat.uniforms;
-      uHalo.uTime.value = elapsedTime;
-      uHalo.uOpacity.value = 0.64 * treeOnly;
-      uHalo.uLightBreath.value = lightBreath;
-      uHalo.uGlow.value = ringGlow;
-      uHalo.uReducedMotion.value = reducedVal;
+    const uHalo = this.ringHaloMat.uniforms;
+    uHalo.uTime.value = elapsedTime;
+    uHalo.uOpacity.value = 0.64 * islandAlpha;
+    uHalo.uLightBreath.value = lightBreath;
+    uHalo.uGlow.value = ringGlow;
+    uHalo.uReducedMotion.value = reducedVal;
 
-      this.ringDustMaterial.uniforms.uTime.value = elapsedTime;
-      this.ringDustMaterial.uniforms.uOpacity.value = 0.98 * treeOnly;
-      this.ringDustMaterial.uniforms.uGlow.value = ringGlow;
-      this.ringDustMaterial.uniforms.uReducedMotion.value = reducedVal;
+    this.ringDustMaterial.uniforms.uTime.value = elapsedTime;
+    this.ringDustMaterial.uniforms.uOpacity.value = 0.98 * islandAlpha;
+    this.ringDustMaterial.uniforms.uGlow.value = ringGlow;
+    this.ringDustMaterial.uniforms.uReducedMotion.value = reducedVal;
+
+    this.bottomDustPoints.visible = isVisible;
+    this.bottomDustMaterial.uniforms.uTime.value = elapsedTime;
+    this.bottomDustMaterial.uniforms.uOpacity.value = islandAlpha;
+    this.bottomDustMaterial.uniforms.uReducedMotion.value = reducedVal;
+
+    this.giftsGroup.visible = Boolean(snow.gifts) && isVisible;
+    if (this.giftsGroup.visible) {
+      this.giftBoxesMesh.material.opacity = islandAlpha;
+      this.giftBoxesMesh.material.depthWrite = islandAlpha > 0.5;
+      this.giftRibbonsMesh.material.opacity = islandAlpha;
+      this.giftRibbonsMesh.material.depthWrite = islandAlpha > 0.5;
     }
-
-    // Part E 150 sparse #8bb8d6 bottom dust motes strictly visible only in TREE
-    this.bottomDustPoints.visible = treeOnly > 0.01;
-    if (this.bottomDustPoints.visible) {
-      this.bottomDustMaterial.uniforms.uTime.value = elapsedTime;
-      this.bottomDustMaterial.uniforms.uOpacity.value = treeOnly;
-      this.bottomDustMaterial.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
-    }
-
-    this.giftsGroup.visible = Boolean(snow.gifts);
   }
 }

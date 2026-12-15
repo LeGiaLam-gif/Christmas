@@ -173,6 +173,39 @@ body {
   animation: none;
 }
 
+/* EXPLODE -> SNOW unlock button: smooth 0.8s fade-in with identical styling to opening hint */
+.continue-snow-hint {
+  transition: opacity 0.8s ease, visibility 0.8s ease, color 0.25s ease;
+}
+
+/* Subtle slender PHOTO close hint at bottom center (opacity 0.5) */
+.photo-close-hint {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 26px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12.5px;
+  font-weight: 300;
+  line-height: 1.25;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: #fff6e6;
+  opacity: 0.5;
+  text-shadow:
+    0 2px 12px rgba(4, 8, 18, 0.98),
+    0 0 16px rgba(4, 8, 18, 0.92),
+    0 1px 3px rgba(0, 0, 0, 1);
+  pointer-events: none;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+
+.photo-close-hint.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+}
+
 .hint-text {
   white-space: nowrap;
 }
@@ -325,7 +358,7 @@ body {
   pointer-events: auto;
 }
 
-/* SNOW scene bottom-left controls: Back to TREE & Camera (>=44x44px, >=20px inset) */
+/* SNOW scene bottom-left controls: Replay (↺) & Camera (>=44x44px, >=20px inset, 0.8s smooth fade in stage 4) */
 .snow-controls {
   position: fixed;
   bottom: calc(env(safe-area-inset-bottom) + 22px);
@@ -333,7 +366,24 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
+  opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.8s ease, visibility 0.8s ease;
+}
+
+.snow-controls.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.replay-glyph {
+  display: inline-block;
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1;
+  transform: translateY(-0.5px);
 }
 
 .icon-circle-btn {
@@ -408,7 +458,8 @@ body {
     right: calc(env(safe-area-inset-right) + 22px);
   }
 
-  .tree-click-hint {
+  .tree-click-hint,
+  .photo-close-hint {
     bottom: calc(env(safe-area-inset-bottom) + 76px);
     padding: 4px 8px;
   }
@@ -470,7 +521,8 @@ body {
     right: calc(env(safe-area-inset-right) + 20px);
   }
 
-  .tree-click-hint {
+  .tree-click-hint,
+  .photo-close-hint {
     bottom: calc(env(safe-area-inset-bottom) + 20px);
     padding: 4px 8px;
   }
@@ -491,5 +543,10 @@ body {
     animation: none;
     opacity: 0.9;
     transform: none;
+  }
+
+  .story-container {
+    transform: none;
+    transition: opacity 0.8s ease, visibility 0.8s ease;
   }
 }

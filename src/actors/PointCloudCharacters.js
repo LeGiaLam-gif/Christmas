@@ -13,6 +13,7 @@ const GIRL_VERTEX_SHADER = /* glsl */ `
   uniform float uOpacity;
   uniform float uTime;
   uniform float uPixelRatio;
+  uniform float uReducedMotion;
 
   varying vec3 vColor;
   varying float vAlpha;
@@ -29,16 +30,17 @@ const GIRL_VERTEX_SHADER = /* glsl */ `
     float s = sin(swirl);
     pos.xz = mat2(c, -s, s, c) * pos.xz;
 
-    // Delicate winter breeze animating her trailing hair & flowing dress hem (aSwayWeight)
+    // Delicate winter breeze animating her trailing hair & flowing dress hem (zero sway under reduced-motion)
+    float motionScale = 1.0 - uReducedMotion;
     float breezeWave = sin(uTime * 1.45 - pos.y * 1.55 + aRandom * 2.4);
     float secondary = cos(uTime * 0.95 + pos.y * 2.1 + aRandom * 3.1);
-    float swayAmp = aSwayWeight * eased;
+    float swayAmp = aSwayWeight * eased * motionScale;
     pos.x -= (0.045 + 0.085 * breezeWave) * swayAmp;
     pos.y += secondary * 0.022 * swayAmp;
     pos.z += secondary * 0.045 * swayAmp;
 
     // Subtle organic sparkle breathing
-    float floatDrift = 0.008 + (1.0 - eased) * 0.12;
+    float floatDrift = (0.008 + (1.0 - eased) * 0.12) * motionScale;
     pos.x += sin(uTime * 1.1 + aRandom * 9.0) * floatDrift;
     pos.y += cos(uTime * 0.95 + aRandom * 7.5) * floatDrift;
 
@@ -256,6 +258,7 @@ export class PointCloudCharacters {
           uOpacity: { value: 0 },
           uTime: { value: 0 },
           uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+          uReducedMotion: { value: 0 },
         },
         transparent: true,
         depthWrite: false,
@@ -390,16 +393,16 @@ export class PointCloudCharacters {
     }
   }
 
-  update(elapsedTime, snowTime, snowBlend) {
-    this.group.visible = snowBlend > 0.01;
+  update(elapsedTime, girlConverge, girlOpacity, reducedMotion = false) {
+    this.group.visible = girlOpacity > 0.008;
     if (!this.group.visible) return;
 
-    const converge = Math.min(1, Math.max(0, snowTime / 2.2));
-    this.material.uniforms.uConverge.value = converge;
-    this.material.uniforms.uOpacity.value = snowBlend;
+    this.material.uniforms.uConverge.value = reducedMotion ? 1.0 : Math.min(1, Math.max(0, girlConverge));
+    this.material.uniforms.uOpacity.value = girlOpacity;
     this.material.uniforms.uTime.value = elapsedTime;
+    this.material.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
 
     // Gentle living gaze turn slightly toward the Christmas tree on the right
-    this.group.rotation.y = 0.14 + Math.sin(elapsedTime * 0.28) * 0.05;
+    this.group.rotation.y = reducedMotion ? 0.14 : 0.14 + Math.sin(elapsedTime * 0.28) * 0.05;
   }
 }
