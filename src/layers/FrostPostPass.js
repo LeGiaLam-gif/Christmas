@@ -88,16 +88,19 @@ const FROST_COMPOSITE_FRAG = /* glsl */ `
     vec2 refractOff = (vec2(pat.r, pat.g) - 0.5) * 0.011 * effectiveMask;
     vec3 frostedBokeh = texture2D(tBlurred, clamp(vUv + refractOff, 0.003, 0.997)).rgb;
 
-    // Palette: #0f1c2e deep winter glass tint + #cfe8ff crystalline frost; cover strictly <= uFrostOpacity (<= 0.6)
-    // so the glowing emerald-teal tree & golden rings shimmer dreamily through the frost
+    // Palette: #0f1c2e deep winter glass tint + #cfe8ff crystalline frost; controlled directly by frost.opacity
     vec3 deepIce = vec3(0.059, 0.110, 0.180);    // #0f1c2e
     vec3 crystalIce = vec3(0.812, 0.910, 1.000); // #cfe8ff
 
-    vec3 coolBokeh = mix(frostedBokeh * vec3(0.88, 0.96, 1.05), deepIce, 0.22 + pat.b * 0.20);
-    vec3 frostTint = mix(coolBokeh, crystalIce, clamp(pat.g * 0.54 + pat.r * 0.22, 0.0, 0.78));
+    vec3 coolBokeh = mix(frostedBokeh * vec3(0.88, 0.96, 1.05), deepIce, 0.22 + pat.b * 0.22);
+    vec3 frostTint = mix(
+      coolBokeh,
+      crystalIce,
+      clamp(pat.g * 0.54 + pat.r * 0.24 + max(0.0, uFrostOpacity - 0.58) * 0.30, 0.0, 0.84)
+    );
 
-    float maxCover = min(0.60, uFrostOpacity);
-    float coverWeight = clamp(maxCover * (0.68 + 0.36 * pat.b + 0.16 * pat.g), 0.0, maxCover);
+    float maxCover = clamp(uFrostOpacity, 0.0, 0.95);
+    float coverWeight = clamp(maxCover * (0.72 + 0.34 * pat.b + 0.16 * pat.g), 0.0, maxCover);
     vec3 frostedGlass = mix(frostedBokeh, frostTint, coverWeight);
 
     // Subtle organic frost-crystal sheen along melting rim (zero artificial outline ring)
@@ -117,13 +120,14 @@ const FROST_COMPOSITE_FRAG = /* glsl */ `
  * - Completely removable & disposable once FROST finishes, leaving zero GPU overhead.
  */
 export class FrostPostPass extends Pass {
-  constructor(width, height, maskTexture, patternTexture, frostOpacity = 0.58) {
+  constructor(width, height, maskTexture, patternTexture, frostOpacity = 0.72, blurStrength = 1.45) {
     super();
     this.needsSwap = false;
     this._lowPerf = false;
     this._disposed = false;
+    this._blurStrength = Math.max(0.5, Math.min(2.4, blurStrength));
 
-    const { bw, bh } = this._computeBlurSize(width, height);
+    const { bw, bh, stepMult } = this._computeBlurSize(width, height);
 
     const rtOpts = {
       minFilter: THREE.LinearFilter,
@@ -139,7 +143,7 @@ export class FrostPostPass extends Pass {
     this.blurMatH = new THREE.ShaderMaterial({
       uniforms: {
         tInput: { value: null },
-        uTexelStep: { value: new THREE.Vector2(1.0 / bw, 0.0) },
+        uTexelStep: { value: new THREE.Vector2(stepMult / bw, 0.0) },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: SEPARABLE_BLUR_FRAG,
@@ -151,7 +155,7 @@ export class FrostPostPass extends Pass {
     this.blurMatV = new THREE.ShaderMaterial({
       uniforms: {
         tInput: { value: this.blurTargetA.texture },
-        uTexelStep: { value: new THREE.Vector2(0.0, 1.0 / bh) },
+        uTexelStep: { value: new THREE.Vector2(0.0, stepMult / bh) },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: SEPARABLE_BLUR_FRAG,
@@ -166,7 +170,7 @@ export class FrostPostPass extends Pass {
         tBlurred: { value: this.blurTargetB.texture },
         tMask: { value: maskTexture },
         tPattern: { value: patternTexture },
-        uFrostOpacity: { value: Math.min(0.6, frostOpacity) },
+        uFrostOpacity: { value: Math.max(0.0, Math.min(0.95, frostOpacity)) },
         uGlobalFade: { value: 1.0 },
         uScale: { value: 1.0 },
         uMaskLoosen: { value: 0.0 },
@@ -187,10 +191,12 @@ export class FrostPostPass extends Pass {
 
   _computeBlurSize(width, height) {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const scale = this._lowPerf ? 0.25 : 0.40;
+    const baseScale = this._lowPerf ? 0.25 : 0.40;
+    const scale = Math.max(0.14, Math.min(0.45, baseScale / Math.sqrt(this._blurStrength)));
     const bw = Math.max(4, Math.floor(width * dpr * scale));
     const bh = Math.max(4, Math.floor(height * dpr * scale));
-    return { bw, bh };
+    const stepMult = Math.pow(this._blurStrength, 0.45);
+    return { bw, bh, stepMult };
   }
 
   setLowPerfMode(lowPerf, cssWidth, cssHeight) {
@@ -211,11 +217,11 @@ export class FrostPostPass extends Pass {
 
   resizeCss(cssWidth, cssHeight) {
     if (this._disposed) return;
-    const { bw, bh } = this._computeBlurSize(cssWidth, cssHeight);
+    const { bw, bh, stepMult } = this._computeBlurSize(cssWidth, cssHeight);
     this.blurTargetA.setSize(bw, bh);
     this.blurTargetB.setSize(bw, bh);
-    this.blurMatH.uniforms.uTexelStep.value.set(1.0 / bw, 0.0);
-    this.blurMatV.uniforms.uTexelStep.value.set(0.0, 1.0 / bh);
+    this.blurMatH.uniforms.uTexelStep.value.set(stepMult / bw, 0.0);
+    this.blurMatV.uniforms.uTexelStep.value.set(0.0, stepMult / bh);
     this.compositeMat.uniforms.uAspect.value = cssWidth / Math.max(cssHeight, 1);
   }
 

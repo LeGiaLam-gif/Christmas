@@ -57,14 +57,18 @@ export const frost = {
   enabled: true,
   // Chỉ chiếu 1 lần trong cùng phiên duyệt web (sessionStorage); tab mới sẽ chiếu lại
   showOnce: true,
-  // Số giây không thao tác trước khi lớp sương tự tan dần trong 2 giây
+  // Số giây không thao tác trước khi lớp sương tự tan dần trong 2 giây (đặt 0 để tắt tự tan)
   autoClearDelay: 5.0,
-  // Bán kính cọ lau sương tính theo tỉ lệ cạnh ngắn màn hình (0.09 = 9%)
+  // Cho phép chạm/click 1 điểm (không kéo) để tan nhanh cả màn hình (đặt false nếu muốn bắt buộc phải gạt lau)
+  tapToClear: true,
+  // Bán kính cọ lau sương tính theo tỉ lệ cạnh ngắn màn hình (0.09 = 9%; tăng lên 0.12–0.15 để lau nhanh hơn)
   brushRadius: 0.09,
-  // Tỉ lệ diện tích đã lau tối thiểu để tự vỡ tan nốt sương (0.38 = 38%)
-  clearThreshold: 0.38,
-  // Độ che phủ tối đa của họa tiết sương băng (<= 0.6 để vẫn thấy ánh xanh ngọc và vàng lấp ló)
-  opacity: 0.58,
+  // Tỉ lệ diện tích đã lau tối thiểu để mở vào màn hình chính (0.75 = phải gạt bỏ trên 75% lớp sương)
+  clearThreshold: 0.75,
+  // Độ dày / mờ đục của lớp họa tiết sương băng (0.45 = mỏng; 0.72 = dày mờ rõ; tối đa 0.95)
+  opacity: 0.72,
+  // Độ nhòe quang học (blur) của cảnh 3D phía sau mặt kính sương (1.0 = vừa; 1.45 = nhòe sâu hơn; 0.5–2.2)
+  blurStrength: 1.45,
   // Phương pháp dựng sương: "A" (ShaderPass hậu kỳ blur 2 lượt thật) hoặc "B" (canvas 2D xếp chồng)
   method: 'A',
   // Dòng chữ chính màu trắng băng giữa màn hình khi mở trang (mờ dần hết ở ~25% đã lau)

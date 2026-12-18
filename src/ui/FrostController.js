@@ -447,7 +447,8 @@ export class FrostController {
         this.cssHeight,
         this.maskTexture,
         this.patternTexture,
-        Math.min(0.6, frost.opacity)
+        clamp(frost.opacity ?? 0.72, 0.0, 0.95),
+        frost.blurStrength ?? 1.45
       );
       this.postProcessing.attachFrostPass(this.frostPass);
     }
@@ -595,8 +596,10 @@ export class FrostController {
     if (this.disposed || this.phase !== 'OPEN') return;
 
     if (!this._startedSwipe && this._dragDistance < 6) {
-      // Single tap/click (< 6px drag) -> expanding warm circle melts entire frost in 1.6s (or 1.0s fade in reduced motion)
-      this._triggerWarmMelt(e.clientX, e.clientY);
+      // Single tap/click (< 6px drag) -> expanding warm circle melts entire frost if frost.tapToClear is enabled
+      if (frost.tapToClear !== false) {
+        this._triggerWarmMelt(e.clientX, e.clientY);
+      }
     } else if (this._startedSwipe) {
       this._recomputeClearedRatio();
     }
@@ -943,9 +946,12 @@ export class FrostController {
     this._maybeDowngradeWeakGpu(dt);
 
     if (this.phase === 'OPEN') {
-      this.idleElapsed += dt;
-      if (this.idleElapsed >= (frost.autoClearDelay || 5.0)) {
-        this._beginAutoMelt();
+      const autoDelay = frost.autoClearDelay ?? 5.0;
+      if (autoDelay > 0) {
+        this.idleElapsed += dt;
+        if (this.idleElapsed >= autoDelay) {
+          this._beginAutoMelt();
+        }
       }
     } else if (this.phase === 'MELTING') {
       this.phaseElapsed += dt;
