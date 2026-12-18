@@ -367,25 +367,31 @@ export class FrostController {
       { x: pw, y: ph, baseAng: -Math.PI * 0.75 },
     ];
 
-    const frondsPerCorner = this.lowPerf ? 4 : 6;
+    const frondsPerCorner = this.lowPerf ? 5 : 8;
     const fernDepth = this.lowPerf ? 2 : 3;
     corners.forEach((c, ci) => {
       for (let k = 0; k < frondsPerCorner; k++) {
         const t = frondsPerCorner > 1 ? k / (frondsPerCorner - 1) - 0.5 : 0;
-        const ang = c.baseAng + t * 1.18 + (hash2(ci * 17 + k, 5) - 0.5) * 0.14;
-        const len = shortSide * (0.20 + hash2(ci * 23 + k, 9) * 0.18);
-        drawIceFern(c.x, c.y, ang, len, fernDepth, ci * 101 + k * 29);
+        const ang = c.baseAng + t * 1.48 + (hash2(ci * 17 + k, 5) - 0.5) * 0.22;
+        const len = shortSide * (0.16 + hash2(ci * 23 + k, 9) * 0.22);
+        const ox = c.x + (hash2(ci * 13 + k, 3) - 0.5) * shortSide * 0.06;
+        const oy = c.y + (hash2(ci * 29 + k, 7) - 0.5) * shortSide * 0.06;
+        drawIceFern(ox, oy, ang, len, fernDepth, ci * 101 + k * 29);
       }
     });
 
-    // Delicate shorter edge frost needles around top/bottom/left/right borders
-    const edgeFronds = this.lowPerf ? 6 : 12;
-    for (let i = 0; i < edgeFronds; i++) {
-      const f = (i + 0.5) / edgeFronds;
-      const topLen = shortSide * (0.07 + hash2(i, 41) * 0.06);
-      drawIceFern(f * pw, 0, Math.PI * 0.5 + (hash2(i, 43) - 0.5) * 0.5, topLen, 2, 500 + i);
-      const botLen = shortSide * (0.07 + hash2(i, 47) * 0.06);
-      drawIceFern(f * pw, ph, -Math.PI * 0.5 + (hash2(i, 53) - 0.5) * 0.5, botLen, 2, 700 + i);
+    // Organic irregular frost wisps clinging near the corners along top/bottom edges
+    const edgeClusters = this.lowPerf ? 4 : 8;
+    for (let i = 0; i < edgeClusters; i++) {
+      const sideBias = i % 2 === 0 ? 0.08 + hash2(i, 41) * 0.22 : 0.70 + hash2(i, 43) * 0.22;
+      const topLen = shortSide * (0.055 + hash2(i, 47) * 0.075);
+      const topAng = Math.PI * 0.5 + (sideBias < 0.5 ? -0.38 : 0.38) + (hash2(i, 53) - 0.5) * 0.55;
+      drawIceFern(sideBias * pw, 0, topAng, topLen, 2, 500 + i * 11);
+
+      const botBias = i % 2 === 0 ? 0.08 + hash2(i, 59) * 0.22 : 0.70 + hash2(i, 61) * 0.22;
+      const botLen = shortSide * (0.055 + hash2(i, 67) * 0.075);
+      const botAng = -Math.PI * 0.5 + (botBias < 0.5 ? 0.38 : -0.38) + (hash2(i, 71) - 0.5) * 0.55;
+      drawIceFern(botBias * pw, ph, botAng, botLen, 2, 700 + i * 13);
     }
 
     ctx.restore();
@@ -617,13 +623,14 @@ export class FrostController {
       const mx = cx * sx;
       const my = cy * sy;
 
-      const grad = ctx.createRadialGradient(mx, my, brushMaskR * 0.14, mx, my, brushMaskR);
-      grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.94)');
-      grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.62)');
+      const grad = ctx.createRadialGradient(mx, my, brushMaskR * 0.05, mx, my, brushMaskR * 1.12);
+      grad.addColorStop(0.0, 'rgba(0, 0, 0, 0.82)');
+      grad.addColorStop(0.36, 'rgba(0, 0, 0, 0.52)');
+      grad.addColorStop(0.72, 'rgba(0, 0, 0, 0.18)');
       grad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(mx, my, brushMaskR, 0, Math.PI * 2);
+      ctx.arc(mx, my, brushMaskR * 1.12, 0, Math.PI * 2);
       ctx.fill();
 
       if (this.method === 'B' && this.methodBCtx) {

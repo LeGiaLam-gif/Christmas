@@ -65,12 +65,17 @@ const FROST_COMPOSITE_FRAG = /* glsl */ `
       maskVal *= meltFactor;
     }
 
-    // 4. Gently loosen frost mask during Beat 3 shatter & multiply global fade
+    // Sample pre-baked static frost pattern early so wipe boundaries dissolve organically along frost grains
+    vec4 pat = texture2D(tPattern, clamp(frostUv, 0.001, 0.999));
+
+    // Gently loosen frost mask during Beat 3 shatter & modulate feathered boundary with ice-grain noise
     if (uMaskLoosen > 0.0001) {
       float cut = uMaskLoosen * 0.48;
       maskVal = clamp((maskVal - cut) / max(0.001, 1.0 - cut), 0.0, 1.0);
     }
-    float effectiveMask = clamp(maskVal * uGlobalFade, 0.0, 1.0);
+    float grainEdge = (pat.r - 0.5) * 0.24 * smoothstep(0.02, 0.25, maskVal) * (1.0 - smoothstep(0.68, 0.98, maskVal));
+    float organicMask = clamp(maskVal + grainEdge, 0.0, 1.0);
+    float effectiveMask = smoothstep(0.02, 0.96, clamp(organicMask * uGlobalFade, 0.0, 1.0));
 
     // Fast path: fully wiped pixels read exact razor-sharp live 3D scene with zero color shift
     vec3 sharpCol = texture2D(tSharp, vUv).rgb;
@@ -79,11 +84,8 @@ const FROST_COMPOSITE_FRAG = /* glsl */ `
       return;
     }
 
-    // 5. Sample pre-baked static frost pattern (r = 2-layer noise, g = 4-corner ice crystals, b = frost thickness)
-    vec4 pat = texture2D(tPattern, clamp(frostUv, 0.001, 0.999));
-
     // Subtle frosted-glass refraction offset into the real 2-pass blurred bokeh buffer
-    vec2 refractOff = (vec2(pat.r, pat.g) - 0.5) * 0.010 * effectiveMask;
+    vec2 refractOff = (vec2(pat.r, pat.g) - 0.5) * 0.011 * effectiveMask;
     vec3 frostedBokeh = texture2D(tBlurred, clamp(vUv + refractOff, 0.003, 0.997)).rgb;
 
     // Palette: #0f1c2e deep winter glass tint + #cfe8ff crystalline frost; cover strictly <= uFrostOpacity (<= 0.6)
@@ -98,9 +100,9 @@ const FROST_COMPOSITE_FRAG = /* glsl */ `
     float coverWeight = clamp(maxCover * (0.68 + 0.36 * pat.b + 0.16 * pat.g), 0.0, maxCover);
     vec3 frostedGlass = mix(frostedBokeh, frostTint, coverWeight);
 
-    // Delicate glistening melted-ice rim right along the boundary of each wipe stroke
-    float rimGlow = smoothstep(0.05, 0.36, effectiveMask) * (1.0 - smoothstep(0.42, 0.86, effectiveMask));
-    frostedGlass += crystalIce * rimGlow * 0.12;
+    // Subtle organic frost-crystal sheen along melting rim (zero artificial outline ring)
+    float rimGlow = smoothstep(0.08, 0.42, effectiveMask) * (1.0 - smoothstep(0.45, 0.88, effectiveMask));
+    frostedGlass += crystalIce * rimGlow * (0.02 + 0.05 * pat.r);
 
     // Core Cách A blend: wiped area -> 100% SHARP live 3D scene; frosted area -> REAL blurred bokeh + ice texture
     vec3 outRgb = mix(sharpCol, frostedGlass, effectiveMask);
