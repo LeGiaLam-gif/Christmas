@@ -167,7 +167,7 @@ export const treeView = {
   // Mức phóng mặc định lúc mới mở trang (nhích gần nhẹ để nổi bật khối đá & cây trước khi chuyển về defaultZoom)
   initialZoom: 1.5,
   // Số vòng xoay trọn 360° trong màn TREE trước khi tự động đổi góc nhìn mượt về (cameraPitchDeg, defaultZoom); 0 = tắt
-  autoSwitchAfterTurns: 1,
+  autoSwitchAfterTurns: 0.05,
   // Thời lượng chuyển góc nhìn mượt mà (giây, nội suy easeInOutCubic) sau khi đủ số vòng xoay
   autoSwitchDuration: 2.8,
   // Góc ngước nhìn thấp nhất khi kéo chuột lên (độ âm = nhìn từ dưới đáy đảo & bụi đáy nhìn lên cây)
