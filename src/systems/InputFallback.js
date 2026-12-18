@@ -117,7 +117,7 @@ export class InputFallback {
   }
 
   _handleWheel(e) {
-    if (this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
     if (this.stateMachine.state !== APP_STATES.TREE || !this.sceneManager) return;
     e.preventDefault();
     const factor = Math.exp(-e.deltaY * treeView.wheelSensitivity);
@@ -129,8 +129,8 @@ export class InputFallback {
       return;
     }
 
-    // Strict transition lock: ignore ALL keyboard controls while any transition is running
-    if (this.stateMachine.isTransitioning) return;
+    // Strict FROST & transition lock: ignore ALL keyboard controls (1-4, Esc, zoom, H) until unlocked
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
 
     const reducedMotion = Boolean(this.getReducedMotion());
 
@@ -206,8 +206,8 @@ export class InputFallback {
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    // Strict transition lock: ignore pointer clicks/drags while a transition is running
-    if (this.stateMachine.isTransitioning) return;
+    // Strict FROST & transition lock: ignore pointer clicks/drags while FROST or a transition is running
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
 
     this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -231,7 +231,7 @@ export class InputFallback {
   }
 
   _handlePointerMove(e) {
-    if (this.stateMachine.isTransitioning) {
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) {
       this._setTreeHovered(false);
       this._setPointerCursor(false);
       return;
@@ -348,8 +348,8 @@ export class InputFallback {
     this.stateMachine.isUserRotating = false;
     this._lastPinchDist = 0;
 
-    // Strict transition lock & drag guard (> 6px drag is never treated as a click/tap)
-    if (!wasDragging || moved || this.stateMachine.isTransitioning) return;
+    // Strict FROST/transition lock & drag guard (> 6px drag is never treated as a click/tap)
+    if (!wasDragging || moved || this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
 
     const reducedMotion = Boolean(this.getReducedMotion());
 

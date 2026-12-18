@@ -4,6 +4,7 @@ import {
   GESTURES,
   HAND_CONFIG,
   TREE_CONFIG,
+  frost,
   light,
   tree,
   treeView,
@@ -24,6 +25,9 @@ import { SnowSystem, getWideSnowHeight } from './layers/SnowSystem.js';
 import { DistantVillage } from './layers/DistantVillage.js';
 import { HandSkeletonCanvas } from './ui/HandSkeletonCanvas.js';
 import { StoryOverlay } from './ui/StoryOverlay.js';
+import { FrostController } from './ui/FrostController.js';
+
+const FROST_SESSION_KEY = 'christmas_frost_seen';
 
 class ChristmasExperienceApp {
   constructor() {
@@ -62,9 +66,11 @@ class ChristmasExperienceApp {
     this.treeHoverBlend = 0;
 
     // Net signed yaw tracker from initial TREE reference point for smooth automatic angle switch after N full turns
+    this._startInFrost = this._shouldStartInFrost();
+    this.frostController = null;
     this.treeNetYawRad = 0;
     this._lastTreeRotY = 0;
-    this._wasInTreeState = true;
+    this._wasInTreeState = !this._startInFrost;
     this._hasTriggeredAutoViewSwitch = false;
 
     this._initCore();
@@ -73,8 +79,57 @@ class ChristmasExperienceApp {
     this._initUIEvents();
     this._exposeDiagnostics();
 
+    // Flush clock delta when returning from a background tab so timelines never jump
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        this.clock.getDelta();
+      }
+    });
+
     this._animate = this._animate.bind(this);
     requestAnimationFrame(this._animate);
+  }
+
+  _shouldStartInFrost() {
+    if (!frost.enabled) return false;
+    if (!frost.showOnce) return true;
+    try {
+      return window.sessionStorage.getItem(FROST_SESSION_KEY) !== '1';
+    } catch {
+      return true;
+    }
+  }
+
+  _markFrostSeen() {
+    if (!frost.showOnce) return;
+    try {
+      window.sessionStorage.setItem(FROST_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }
+
+  _startFrostOpening() {
+    if (this.frostController) {
+      this.frostController.dispose();
+      this.frostController = null;
+    }
+    this.storyOverlay.setFrostHidden(true);
+    this.storyOverlay.onStateChange(APP_STATES.FROST);
+    this.frostController = new FrostController({
+      postProcessing: this.postProcessing,
+      getReducedMotion: () => this.reducedMotion,
+      onFirstInteraction: () => this.audioController.startFrostMusicBox(),
+      onComplete: () => this._onFrostComplete(),
+    });
+  }
+
+  _onFrostComplete() {
+    this._markFrostSeen();
+    this.frostController = null;
+    // Beat 4: reveal title, subtitle, unwrap hint & controls (fade-in + slide up 10px) and unlock TREE/1-4/gestures
+    this.storyOverlay.setFrostHidden(false);
+    this.stateMachine.setState(APP_STATES.TREE, { fromFrost: true });
   }
 
   _exposeDiagnostics() {
@@ -99,7 +154,39 @@ class ChristmasExperienceApp {
         girlVisible: this.pointCloudCharacters.group.visible,
         villageVisible: this.distantVillage.group.visible,
         activePhotoIndex: this.polaroidGallery.activeIndex,
+        rotY: Number(this.stateMachine.rotY.toFixed(4)),
+        treePos: {
+          x: Number(this.islandGroup.position.x.toFixed(3)),
+          y: Number(this.islandGroup.position.y.toFixed(3)),
+          z: Number(this.islandGroup.position.z.toFixed(3)),
+        },
+        postPassCount: this.postProcessing.finalComposer.passes.length,
+        memory: {
+          geometries: this.sceneManager.renderer.info.memory.geometries,
+          textures: this.sceneManager.renderer.info.memory.textures,
+        },
+        frost: this.frostController
+          ? this.frostController.getDebugInfo()
+          : {
+              active: false,
+              phase: 'DONE',
+              method: frost.method,
+              lowPerf: false,
+              clearedRatio: 1,
+              wipeDustCount: 0,
+              burstShardCount: 0,
+            },
       }),
+      restartFrostForTest: () => {
+        if (this.frostController) {
+          this.frostController.dispose();
+          this.frostController = null;
+        }
+        this.stateMachine.state = APP_STATES.FROST;
+        this.stateMachine.previousState = APP_STATES.FROST;
+        this._wasInTreeState = false;
+        this._startFrostOpening();
+      },
       getCardScreenPoints: () => {
         const cam = this.sceneManager.camera;
         const w = window.innerWidth;
@@ -130,7 +217,9 @@ class ChristmasExperienceApp {
       this.sceneManager.scene,
       this.sceneManager.camera
     );
-    this.stateMachine = new StateMachine();
+    this.stateMachine = new StateMachine(
+      this._startInFrost ? APP_STATES.FROST : APP_STATES.TREE
+    );
     this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
 
     this.sceneManager.onResize((w, h) => {
@@ -142,6 +231,9 @@ class ChristmasExperienceApp {
       this.snowSystem.onResize();
       this.distantVillage.onResize();
       this.pointCloudCharacters.onResize(this.sceneManager.getLegacyCamera());
+      if (this.frostController) {
+        this.frostController.resize(w, h);
+      }
     });
   }
 
@@ -274,13 +366,17 @@ class ChristmasExperienceApp {
     });
 
     this.handSkeletonCanvas.draw(null, GESTURES.NONE, false);
+
+    if (this._startInFrost) {
+      this._startFrostOpening();
+    }
   }
 
   /**
    * Shared unwrap action triggered identically by clicking/tapping the 3D tree OR the opening hint <button>.
    */
   unwrapTreeFromMain() {
-    if (this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
     if (this.stateMachine.state === APP_STATES.TREE) {
       this.isTreeHovered = false;
       this.webglCanvas.style.cursor = '';
@@ -293,7 +389,7 @@ class ChristmasExperienceApp {
    * clicking/tapping the snow island or 2 luminous rings in EXPLODE, and the PEACE hand gesture.
    */
   enterSnowScene() {
-    if (this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
     this.isTreeHovered = false;
     this.webglCanvas.style.cursor = '';
     this.stateMachine.setState(APP_STATES.SNOW, { reducedMotion: this.reducedMotion });
@@ -302,10 +398,10 @@ class ChristmasExperienceApp {
   /**
    * Shared replay action ("↺" Xem lại từ đầu, Key 1, or FIST/Esc from SNOW):
    * Returns cleanly to TREE with viewedCount = 0, restored island/rings/photos/camera/auto-spin,
-   * and cleared girl/village/story text.
+   * and cleared girl/village/story text. Never replays FROST.
    */
   replayFromBeginning() {
-    if (this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
     this.isTreeHovered = false;
     this.webglCanvas.style.cursor = '';
     if (this.stateMachine.state === APP_STATES.TREE) {
@@ -375,8 +471,8 @@ class ChristmasExperienceApp {
       this.lastGestureResult = this.gestureClassifier.update(landmarks);
       this.handSkeletonCanvas.draw(landmarks, this.lastGestureResult.gesture, true);
 
-      // Strict transition lock: keep drawing hand skeleton, but block ALL gesture state changes while transitioning
-      if (this.stateMachine.isTransitioning) return;
+      // Strict FROST & transition lock: keep drawing hand skeleton, but block ALL gesture state changes
+      if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
 
       if (this.lastGestureResult.detected) {
         this.lastHandSeenMs = nowMs;
@@ -416,7 +512,7 @@ class ChristmasExperienceApp {
       }
     }
 
-    if (this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
 
     if (
       this.lastGestureResult.detected &&
@@ -588,11 +684,22 @@ class ChristmasExperienceApp {
     // 5. Story-Flow HUD Overlay (TREE hint, EXPLODE continue button, PHOTO close hint, SNOW quote + ↺ controls)
     this.storyOverlay.update(this.stateMachine);
 
-    // 6. Selective Bloom (star & spiral ribbon only, strength 0.6, radius 0.5) + ACES Filmic
+    // 5b. Opening FROST Controller (updates wipe/melt/shatter/auto-clear/clean-pause timeline)
+    if (this.frostController) {
+      this.frostController.update(dt);
+    }
+
+    // 6. Selective Bloom (star & spiral ribbon only, strength 0.6, radius 0.5) + ACES Filmic (+ optional FrostPostPass)
     this.postProcessing.render();
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+function bootApp() {
   new ChristmasExperienceApp();
-});
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', bootApp, { once: true });
+} else {
+  bootApp();
+}

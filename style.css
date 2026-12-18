@@ -77,7 +77,7 @@ body {
   padding-left: calc(env(safe-area-inset-left) + 12px);
   padding-right: calc(env(safe-area-inset-right) + 12px);
   text-align: center;
-  transition: opacity 0.85s ease, transform 0.85s ease, visibility 0.85s ease;
+  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
 }
 
 .hud-header.is-subtle {
@@ -180,8 +180,8 @@ body {
     0 1px 3px rgba(0, 0, 0, 0.96);
   pointer-events: auto;
   cursor: pointer;
-  animation: hintFloat 2.5s ease-in-out infinite;
-  transition: opacity 0.55s ease, visibility 0.55s ease, color 0.25s ease;
+  animation: hintFloat 2.5s ease-in-out 0.75s infinite;
+  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease, color 0.25s ease;
 }
 
 .tree-click-hint:hover {

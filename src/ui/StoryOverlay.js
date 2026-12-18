@@ -32,10 +32,29 @@ export class StoryOverlay {
 
     this.isTouchMode = this._detectTouchCapability();
     this.hasTriggeredReveal = false;
+    this.isFrostHidden = false;
     this.currentState = APP_STATES.TREE;
 
     this._initContent();
     this.onStateChange(APP_STATES.TREE);
+  }
+
+  /**
+   * Hides main TREE HUD (title, subtitle, unwrap hint, right controls) during FROST,
+   * and triggers the smooth Beat 4 fade-in + 10px slide-up reveal when cleared.
+   */
+  setFrostHidden(hidden) {
+    const next = Boolean(hidden);
+    this.isFrostHidden = next;
+    if (this.headerEl) {
+      this.headerEl.classList.toggle('is-frost-hidden', next);
+    }
+    if (this.clickHintEl) {
+      this.clickHintEl.classList.toggle('is-frost-hidden', next);
+    }
+    if (this.mainControlsEl) {
+      this.mainControlsEl.classList.toggle('is-frost-hidden', next);
+    }
   }
 
   _detectTouchCapability() {
@@ -178,9 +197,9 @@ export class StoryOverlay {
 
   update(stateMachine) {
     const state = stateMachine.state;
-    const locked = stateMachine.isTransitioning;
+    const locked = stateMachine.isTransitioning || stateMachine.isFrostLocked;
 
-    // Opening TREE button hides softly while transitioning out, shows cleanly when settled in TREE
+    // Opening TREE button hides softly while transitioning out or during FROST, shows cleanly when settled in TREE
     if (this.clickHintEl) {
       this.clickHintEl.classList.toggle('is-hidden', state !== APP_STATES.TREE || locked);
     }
