@@ -106,6 +106,31 @@ export class PostProcessing {
 
     this.outputPass = new OutputPass();
     this.finalComposer.addPass(this.outputPass);
+
+    this.frostPass = null;
+  }
+
+  /**
+   * Attaches the Cách A FrostPostPass at the end of finalComposer (strictly while FROST is active).
+   */
+  attachFrostPass(frostPass) {
+    this.detachFrostPass();
+    if (!frostPass) return;
+    this.frostPass = frostPass;
+    this.finalComposer.addPass(frostPass);
+  }
+
+  /**
+   * Detaches and disposes the FrostPostPass once FROST ends so zero GPU overhead remains.
+   */
+  detachFrostPass() {
+    if (!this.frostPass) return;
+    const idx = this.finalComposer.passes.indexOf(this.frostPass);
+    if (idx !== -1) {
+      this.finalComposer.passes.splice(idx, 1);
+    }
+    this.frostPass.dispose();
+    this.frostPass = null;
   }
 
   _prepareBloomPass() {
@@ -160,6 +185,9 @@ export class PostProcessing {
 
     this.finalComposer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.finalComposer.setSize(width, height);
+    if (this.frostPass) {
+      this.frostPass.resizeCss(width, height);
+    }
   }
 
   render() {
@@ -184,6 +212,7 @@ export class PostProcessing {
   }
 
   dispose() {
+    this.detachFrostPass();
     this.darkMaterial.dispose();
     this.bloomPass.dispose();
     this.bloomComposer.dispose();
