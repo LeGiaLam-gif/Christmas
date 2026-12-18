@@ -5,6 +5,7 @@
 export const BLOOM_LAYER = 1;
 
 export const APP_STATES = Object.freeze({
+  FROST: 'FROST',
   TREE: 'TREE',
   EXPLODE: 'EXPLODE',
   PHOTO: 'PHOTO',
@@ -42,7 +43,36 @@ export const PERSONALIZATION = {
 export const AUDIO_CONFIG = {
   // Đường dẫn nhạc nền tùy chọn (nếu chưa có file, nút âm thanh tự ẩn; không tự phát khi mở trang)
   bgmUrl: '/public/audio/bgm.mp3',
+  // Nhạc hộp nhạc tùy chọn phát tăng dần âm lượng khi chạm/lau sương ở màn FROST
+  musicBoxUrl: '/public/audio/music-box.mp3',
   volume: 0.45,
+};
+
+/**
+ * Cấu hình màn mở đầu FROST ("cửa kính đọng sương") phủ lên cảnh TREE đang chạy thật.
+ * Mọi văn bản và thông số lau/tự tan đều chỉnh tập trung tại đây.
+ */
+export const frost = {
+  // Bật/tắt màn mở đầu đọng sương trước cảnh TREE
+  enabled: true,
+  // Chỉ chiếu 1 lần trong cùng phiên duyệt web (sessionStorage); tab mới sẽ chiếu lại
+  showOnce: true,
+  // Số giây không thao tác trước khi lớp sương tự tan dần trong 2 giây
+  autoClearDelay: 5.0,
+  // Bán kính cọ lau sương tính theo tỉ lệ cạnh ngắn màn hình (0.09 = 9%)
+  brushRadius: 0.09,
+  // Tỉ lệ diện tích đã lau tối thiểu để tự vỡ tan nốt sương (0.38 = 38%)
+  clearThreshold: 0.38,
+  // Độ che phủ tối đa của họa tiết sương băng (<= 0.6 để vẫn thấy ánh xanh ngọc và vàng lấp ló)
+  opacity: 0.58,
+  // Phương pháp dựng sương: "A" (ShaderPass hậu kỳ blur 2 lượt thật) hoặc "B" (canvas 2D xếp chồng)
+  method: 'A',
+  // Dòng chữ chính màu trắng băng giữa màn hình khi mở trang (mờ dần hết ở ~25% đã lau)
+  headline: "It's a quiet winter night outside...",
+  // Dòng gợi ý bên dưới (cảm ứng giữ nguyên "Swipe or tap")
+  prompt: 'Swipe or tap to clear the frost',
+  // Nhãn nút bỏ qua nhỏ ở góc dưới phải
+  skipLabel: 'Skip',
 };
 
 export const PHOTO_ITEMS = [

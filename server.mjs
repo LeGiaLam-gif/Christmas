@@ -31,6 +31,7 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/__optional-assets') {
     const payload = JSON.stringify({
       bgm: fs.existsSync(path.join(__dirname, 'public', 'audio', 'bgm.mp3')),
+      musicBox: fs.existsSync(path.join(__dirname, 'public', 'audio', 'music-box.mp3')),
       silhouette: fs.existsSync(path.join(__dirname, 'public', 'silhouette.png')),
     });
     res.writeHead(200, {

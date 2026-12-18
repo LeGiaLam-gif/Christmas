@@ -104,6 +104,19 @@
     </div>
   </div>
 
+  <!-- Layer 4: Opening FROST Window Stage (removed/hidden once FROST ends) -->
+  <div id="frost-stage" class="frost-stage" hidden>
+    <canvas id="frost-fx-canvas" class="frost-fx-canvas" aria-hidden="true"></canvas>
+    <div class="frost-copy" id="frost-copy" aria-live="polite">
+      <p class="frost-headline" id="frost-headline">It's a quiet winter night outside...</p>
+      <p class="frost-prompt" id="frost-prompt">
+        <span id="frost-prompt-text">Swipe or tap to clear the frost</span>
+        <span class="frost-sparkle" aria-hidden="true">✦</span>
+      </p>
+    </div>
+    <button type="button" class="frost-skip-btn" id="btn-frost-skip" aria-label="Skip frost intro">Skip</button>
+  </div>
+
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

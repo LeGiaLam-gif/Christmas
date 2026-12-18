@@ -91,6 +91,34 @@ body {
   transform: translateY(-10px);
 }
 
+/* Pre-reveal state during FROST (Beat 4 reveals with fade-in + slide up 10px) */
+.hud-header.is-frost-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
+}
+
+.tree-click-hint.is-frost-hidden {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none !important;
+  animation: none;
+  transform: translate(-50%, 10px);
+  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
+}
+
+.right-controls {
+  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
+}
+
+.right-controls.is-frost-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(10px);
+}
+
 /* Playfair Display cream-to-gold gradient title with soft warm halo — never wraps */
 .hud-title {
   font-family: 'Playfair Display', Georgia, serif;
@@ -548,5 +576,134 @@ body {
   .story-container {
     transform: none;
     transition: opacity 0.8s ease, visibility 0.8s ease;
+  }
+
+  .hud-header.is-frost-hidden,
+  .tree-click-hint.is-frost-hidden,
+  .right-controls.is-frost-hidden {
+    transform: none;
+  }
+}
+
+/* ==========================================================================
+   Layer 4: Opening FROST Window Stage (touch-action: none blocks scroll/zoom)
+   ========================================================================== */
+.frost-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: auto;
+}
+
+.frost-stage.is-non-interactive {
+  pointer-events: none;
+  cursor: default;
+}
+
+.frost-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  display: block;
+  pointer-events: none;
+}
+
+.frost-copy {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  text-align: center;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.frost-headline {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(1.55rem, 3.8vmin, 2.55rem);
+  line-height: 1.3;
+  letter-spacing: 0.03em;
+  color: rgba(236, 246, 255, 0.94);
+  text-shadow:
+    0 2px 18px rgba(8, 18, 34, 0.88),
+    0 0 28px rgba(180, 222, 255, 0.28);
+}
+
+.frost-prompt {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+  font-size: clamp(0.76rem, 1.85vmin, 0.92rem);
+  letter-spacing: 0.14em;
+  color: rgba(214, 236, 255, 0.84);
+  text-shadow:
+    0 2px 14px rgba(8, 18, 34, 0.92),
+    0 0 18px rgba(180, 222, 255, 0.24);
+}
+
+.frost-sparkle {
+  color: #e6f4ff;
+  font-size: 0.95em;
+  animation: sparkleTwinkle 2.4s ease-in-out infinite;
+}
+
+.frost-skip-btn {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 22px);
+  right: calc(env(safe-area-inset-right) + 22px);
+  min-width: 54px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(207, 232, 255, 0.24);
+  background: rgba(12, 24, 42, 0.36);
+  color: rgba(214, 235, 255, 0.62);
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity 0.35s ease, color 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.frost-skip-btn:hover {
+  color: rgba(242, 250, 255, 0.94);
+  border-color: rgba(207, 232, 255, 0.52);
+  background: rgba(15, 30, 52, 0.58);
+}
+
+.frost-skip-btn:focus-visible {
+  outline: 1px solid rgba(207, 232, 255, 0.72);
+  outline-offset: 3px;
+}
+
+.frost-skip-btn.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frost-sparkle {
+    animation: none;
+    opacity: 0.85;
+    transform: none;
   }
 }

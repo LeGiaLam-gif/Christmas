@@ -34,9 +34,10 @@ export function damp(current, target, speed, dt) {
  *     2.2–3.0s: Reveal editorial quote & 2 bottom-left buttons (↺ & camera)
  */
 export class StateMachine {
-  constructor() {
-    this.state = APP_STATES.TREE;
-    this.previousState = APP_STATES.TREE;
+  constructor(initialState = APP_STATES.TREE) {
+    this.state =
+      initialState === APP_STATES.FROST ? APP_STATES.FROST : APP_STATES.TREE;
+    this.previousState = this.state;
 
     // Live interpolated scene parameters
     this.progress = 0;         // 0 = TREE/SNOW, 1 = EXPLODE/PHOTO (uProgress)
@@ -83,6 +84,10 @@ export class StateMachine {
     this.selectedPhotoIndex = -1;
 
     this._listeners = [];
+  }
+
+  get isFrostLocked() {
+    return this.state === APP_STATES.FROST;
   }
 
   get isTransitioning() {
@@ -179,8 +184,11 @@ export class StateMachine {
   setState(nextState, options = {}) {
     if (!Object.values(APP_STATES).includes(nextState)) return false;
 
+    // During FROST, lock ALL transitions (tree clicks, keys 1-4, hand gestures) until FROST finishes
+    if (this.state === APP_STATES.FROST && !options.fromFrost) return false;
+
     // Safety lock: ignore ALL new state triggers while a transition is actively running
-    if (this.isTransitioning && !options.force) return false;
+    if (this.isTransitioning && !options.force && !options.fromFrost) return false;
 
     const changed = nextState !== this.state;
     const photoIndexChanged =
@@ -198,8 +206,12 @@ export class StateMachine {
     const reduced = Boolean(options.reducedMotion);
     this._from = this._snapshotValues();
     this._to = this._targetsForState(nextState);
-    this._transitionDuration = this._durationForTransition(prevState, nextState, reduced);
-    this._transitionElapsed = 0;
+    this._transitionDuration =
+      prevState === APP_STATES.FROST && nextState === APP_STATES.TREE
+        ? 0
+        : this._durationForTransition(prevState, nextState, reduced);
+    this._transitionElapsed =
+      prevState === APP_STATES.FROST && nextState === APP_STATES.TREE ? 1 : 0;
     this._isStagedSnowTransition = nextState === APP_STATES.SNOW && !reduced;
     this._transitionReducedMotion = reduced;
 
@@ -242,7 +254,7 @@ export class StateMachine {
    * Navigates one step back (Esc): PHOTO -> EXPLODE, EXPLODE/SNOW -> TREE.
    */
   goBack(options = {}) {
-    if (this.isTransitioning) return false;
+    if (this.state === APP_STATES.FROST || this.isTransitioning) return false;
     if (this.state === APP_STATES.PHOTO) {
       return this.setState(APP_STATES.EXPLODE, options);
     }
@@ -253,7 +265,7 @@ export class StateMachine {
   }
 
   setPanTarget(rotY, rotX) {
-    if (this.isTransitioning) return;
+    if (this.state === APP_STATES.FROST || this.isTransitioning) return;
     this.targetRotY = rotY;
     this.targetRotX = Math.max(-0.55, Math.min(0.55, rotX));
   }
@@ -328,9 +340,9 @@ export class StateMachine {
       this._isStagedSnowTransition = false;
     }
 
-    // Gentle idle spin strictly in TREE (60s/rev); tree stands completely firm & still in SNOW!
+    // Gentle idle spin in FROST & TREE (60s/rev so live island rotates behind frosted glass); stops in SNOW
     if (!this.isUserRotating && !this.isTransitioning) {
-      if (this.state === APP_STATES.TREE) {
+      if (this.state === APP_STATES.TREE || this.state === APP_STATES.FROST) {
         const autoSpinSpeed = ((Math.PI * 2.0) / 60.0) * autoSpinMultiplier;
         this.targetRotY += dt * autoSpinSpeed;
         this.targetRotX = damp(this.targetRotX, 0, 2.5, dt);
