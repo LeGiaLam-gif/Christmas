@@ -10,11 +10,11 @@ const HAND_CONNECTIONS = [
 ];
 
 const GESTURE_DISPLAY_NAMES = {
-  [GESTURES.NONE]: 'TRACKING',
-  [GESTURES.OPEN_PALM]: 'OPEN PALM (EXPLODE)',
-  [GESTURES.PINCH]: 'PINCH (PHOTO)',
-  [GESTURES.FIST]: 'FIST (TREE)',
-  [GESTURES.PEACE]: '2 FINGERS (SNOW)',
+  [GESTURES.NONE]: 'Tracking',
+  [GESTURES.OPEN_PALM]: 'Open Palm (Explode)',
+  [GESTURES.PINCH]: 'Pinch (Photo)',
+  [GESTURES.FIST]: 'Fist (Tree)',
+  [GESTURES.PEACE]: '2 Fingers (Snow)',
 };
 
 /**
@@ -45,15 +45,15 @@ export class HandSkeletonCanvas {
       ctx.arc(w * 0.5, h * 0.44, 15, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.font = '400 9px Montserrat, sans-serif';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+      ctx.font = '400 13px Belinda, "Great Vibes", cursive';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(cameraActive ? 'NO HAND' : 'CAMERA OFF', w * 0.5, h * 0.78);
+      ctx.fillText(cameraActive ? 'No hand' : 'Camera off', w * 0.5, h * 0.78);
       ctx.restore();
 
       if (this.labelEl) {
-        this.labelEl.textContent = cameraActive ? 'SHOW HAND' : 'KEYS: 1 2 3 4';
+        this.labelEl.textContent = cameraActive ? 'Show hand' : 'Keys: 1 2 3 4';
       }
       return;
     }
@@ -96,7 +96,7 @@ export class HandSkeletonCanvas {
     ctx.restore();
 
     if (this.labelEl) {
-      this.labelEl.textContent = GESTURE_DISPLAY_NAMES[gesture] || 'TRACKING';
+      this.labelEl.textContent = GESTURE_DISPLAY_NAMES[gesture] || 'Tracking';
     }
   }
 }

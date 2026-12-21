@@ -16,6 +16,10 @@
   display: none !important;
 }
 
+:root {
+  --font-project: 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
+}
+
 html,
 body {
   position: fixed;
@@ -26,7 +30,7 @@ body {
   overflow: hidden;
   background: radial-gradient(circle at 50% 47%, #1b4452 0%, #132d47 48%, #0a1528 100%);
   color: #fff6e6;
-  font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: var(--font-project);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   touch-action: none;
@@ -119,13 +123,13 @@ body {
   transform: translateY(10px);
 }
 
-/* Playfair Display cream-to-gold gradient title with soft warm halo — never wraps */
+/* Unified Belinda script cream-to-gold gradient title with soft warm halo — never wraps */
 .hud-title {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-weight: 600;
-  font-size: clamp(2rem, 7vmin, 3.8rem);
+  font-family: var(--font-project);
+  font-weight: 400;
+  font-size: clamp(2.55rem, 8.2vmin, 4.7rem);
   line-height: 1.08;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   background: linear-gradient(180deg, #fffbf2 0%, #f7e4b6 54%, #d6a44e 100%);
   -webkit-background-clip: text;
@@ -137,22 +141,21 @@ body {
 }
 
 .hud-subtitle {
-  margin-top: 6px;
-  font-size: clamp(0.7rem, 2vmin, 0.95rem);
+  margin-top: 4px;
+  font-family: var(--font-project);
+  font-size: clamp(1.12rem, 2.5vmin, 1.56rem);
   font-weight: 400;
   line-height: 1.25;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
-  text-transform: uppercase;
+  letter-spacing: 0.03em;
   white-space: nowrap;
-  color: rgba(232, 224, 206, 0.82);
-  text-shadow: 0 1px 10px rgba(7, 11, 24, 0.88);
+  color: rgba(242, 232, 208, 0.90);
+  text-shadow: 0 1px 10px rgba(7, 11, 24, 0.90);
 }
 
 /* Zone 3 (85-100%): Borderless interactive hint <button> on TREE screen */
 .tree-click-hint {
   position: fixed;
-  bottom: calc(env(safe-area-inset-bottom) + 26px);
+  bottom: calc(env(safe-area-inset-bottom) + 24px);
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
@@ -160,7 +163,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border: none;
   background: none;
   backdrop-filter: none;
@@ -168,11 +171,11 @@ body {
   appearance: none;
   -webkit-appearance: none;
   color: #F7E3B5;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 13.5px;
+  font-family: var(--font-project);
+  font-size: clamp(1.22rem, 2.4vmin, 1.54rem);
   font-weight: 400;
   line-height: 1.25;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   text-shadow:
     0 2px 10px rgba(4, 8, 18, 0.96),
@@ -201,9 +204,36 @@ body {
   animation: none;
 }
 
-/* EXPLODE -> SNOW unlock button: smooth 0.8s fade-in with identical styling to opening hint */
+/* EXPLODE (Page 3) -> SNOW (Page 4) unlock button: high-contrast luminous ruby-gold pill for instant visibility over snow & space */
 .continue-snow-hint {
-  transition: opacity 0.8s ease, visibility 0.8s ease, color 0.25s ease;
+  padding: 9px 26px;
+  border-radius: 999px;
+  border: 1.5px solid #ffe084;
+  background: linear-gradient(135deg, rgba(164, 24, 46, 0.94) 0%, rgba(102, 12, 28, 0.96) 100%);
+  color: #fff6cf;
+  font-size: clamp(1.36rem, 2.65vmin, 1.68rem);
+  text-shadow:
+    0 0 10px rgba(255, 214, 102, 0.85),
+    0 1px 4px rgba(26, 4, 10, 0.95);
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.65),
+    0 0 26px rgba(255, 206, 94, 0.58),
+    inset 0 1px 1px rgba(255, 242, 204, 0.45);
+  transition: opacity 0.8s ease, visibility 0.8s ease, color 0.25s ease, filter 0.25s ease, box-shadow 0.25s ease;
+}
+
+.continue-snow-hint:hover {
+  color: #ffffff;
+  filter: brightness(1.08);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.72),
+    0 0 34px rgba(255, 218, 118, 0.78),
+    inset 0 1px 1.5px rgba(255, 248, 224, 0.65);
+}
+
+.continue-snow-hint .hint-sparkle {
+  color: #fff2b2;
+  text-shadow: 0 0 12px rgba(255, 232, 140, 0.95);
 }
 
 /* Subtle slender PHOTO close hint at bottom center (opacity 0.5) */
@@ -213,11 +243,11 @@ body {
   left: 50%;
   transform: translateX(-50%);
   max-width: calc(100vw - 32px);
-  font-family: 'Montserrat', sans-serif;
-  font-size: 12.5px;
-  font-weight: 300;
+  font-family: var(--font-project);
+  font-size: 1.15rem;
+  font-weight: 400;
   line-height: 1.25;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.03em;
   white-space: nowrap;
   color: #fff6e6;
   opacity: 0.5;
@@ -272,12 +302,12 @@ body {
   }
 }
 
-/* SNOW Scene Top-Left Editorial Typography (untouched behavior for SNOW) */
+/* SNOW Scene (Page 4) Top-Left Belinda Calligraphic Typography */
 .story-container {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + clamp(24px, 6dvh, 66px));
-  left: calc(env(safe-area-inset-left) + clamp(20px, 5.5vw, 80px));
-  max-width: min(440px, 46vw);
+  top: calc(env(safe-area-inset-top) + clamp(24px, 5.2dvh, 54px));
+  left: calc(env(safe-area-inset-left) + clamp(20px, 4.6vw, 68px));
+  max-width: min(640px, 54vw);
   opacity: 0;
   visibility: hidden;
   transform: translateY(10px);
@@ -291,16 +321,16 @@ body {
 }
 
 .story-quote {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
+  font-family: var(--font-project);
+  font-style: normal;
   font-weight: 400;
-  font-size: clamp(1.75rem, 3.05vw, 2.85rem);
-  line-height: 1.24;
+  font-size: clamp(1.48rem, 2.15vw, 2.05rem);
+  line-height: 1.42;
   letter-spacing: 0.015em;
   color: #fff5e2;
   text-shadow:
-    0 3px 20px rgba(6, 12, 29, 0.92),
-    0 0 18px rgba(246, 214, 148, 0.24);
+    0 3px 20px rgba(6, 12, 29, 0.95),
+    0 0 18px rgba(246, 214, 148, 0.32);
 }
 
 .story-line {
@@ -308,20 +338,19 @@ body {
 }
 
 .story-rule {
-  width: 52px;
+  width: 58px;
   height: 1px;
-  margin-top: 18px;
-  margin-bottom: 12px;
+  margin-top: 16px;
+  margin-bottom: 10px;
   background: linear-gradient(90deg, rgba(244, 214, 148, 0.85), rgba(244, 214, 148, 0.1));
 }
 
 .story-subline {
-  font-family: 'Montserrat', sans-serif;
-  font-size: clamp(0.60rem, 0.82vw, 0.72rem);
+  font-family: var(--font-project);
+  font-size: clamp(1.05rem, 1.55vw, 1.36rem);
   font-weight: 400;
-  letter-spacing: 0.34em;
-  text-transform: uppercase;
-  color: rgba(245, 224, 178, 0.84);
+  letter-spacing: 0.04em;
+  color: rgba(248, 226, 178, 0.90);
   text-shadow: 0 2px 12px rgba(6, 12, 29, 0.92);
 }
 
@@ -366,12 +395,12 @@ body {
 }
 
 .hand-gesture-label {
-  font-size: 0.56rem;
+  font-family: var(--font-project);
+  font-size: 0.96rem;
   font-weight: 400;
   line-height: 1.2;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgba(238, 226, 200, 0.78);
+  letter-spacing: 0.03em;
+  color: rgba(238, 226, 200, 0.86);
   padding: 0 2px;
 }
 
@@ -461,8 +490,8 @@ body {
 /* Narrow viewports (e.g. 390x844, 360x640): keep camera button >=20px from edges and stack hint above */
 @media (max-width: 680px) {
   .hud-subtitle {
-    letter-spacing: 0.16em;
-    text-indent: 0.16em;
+    letter-spacing: 0.02em;
+    text-indent: 0;
   }
 
   .right-controls {
@@ -476,14 +505,25 @@ body {
     padding: 4px 8px;
   }
 
+  .continue-snow-hint {
+    padding: 8px 20px;
+    font-size: clamp(1.18rem, 4.4vw, 1.46rem);
+  }
+
   .story-container {
-    top: calc(env(safe-area-inset-top) + 24px);
-    left: calc(env(safe-area-inset-left) + 20px);
-    max-width: calc(100vw - 40px);
+    top: calc(env(safe-area-inset-top) + 20px);
+    left: calc(env(safe-area-inset-left) + 18px);
+    max-width: calc(100vw - 36px);
   }
 
   .story-quote {
-    font-size: clamp(1.48rem, 6.2vw, 1.95rem);
+    font-size: clamp(1.26rem, 4.7vw, 1.66rem);
+    line-height: 1.32;
+  }
+
+  .story-rule {
+    margin-top: 12px;
+    margin-bottom: 8px;
   }
 
   #hand-canvas {
@@ -492,20 +532,25 @@ body {
   }
 }
 
-/* Ultra-narrow screens (<=370px width, e.g. 360x640): keep 1-line title & pill clear of edges */
+/* Ultra-narrow screens (<=375px width, e.g. 360x640): keep 1-line title & pill clear of edges */
 @media (max-width: 375px) {
   .hud-title {
-    font-size: clamp(1.85rem, 8.6vw, 2.2rem);
+    font-size: clamp(2.15rem, 9.5vw, 2.65rem);
   }
 
   .hud-subtitle {
-    letter-spacing: 0.12em;
-    text-indent: 0.12em;
+    letter-spacing: 0.02em;
+    text-indent: 0;
+    font-size: clamp(1.0rem, 4.2vw, 1.18rem);
   }
 
   .tree-click-hint {
     bottom: calc(env(safe-area-inset-bottom) + 74px);
     padding: 4px 6px;
+  }
+
+  .continue-snow-hint {
+    padding: 7px 16px;
   }
 }
 
@@ -517,15 +562,15 @@ body {
   }
 
   .hud-title {
-    font-size: clamp(1.35rem, 6.8dvh, 1.95rem);
+    font-size: clamp(1.75rem, 8.2dvh, 2.45rem);
     line-height: 1.04;
   }
 
   .hud-subtitle {
-    margin-top: 3px;
-    font-size: clamp(0.56rem, 2.4dvh, 0.72rem);
-    letter-spacing: 0.22em;
-    text-indent: 0.22em;
+    margin-top: 2px;
+    font-size: clamp(0.88rem, 3.2dvh, 1.12rem);
+    letter-spacing: 0.02em;
+    text-indent: 0;
   }
 
   .right-controls {
@@ -537,6 +582,10 @@ body {
   .photo-close-hint {
     bottom: calc(env(safe-area-inset-bottom) + 20px);
     padding: 4px 8px;
+  }
+
+  .continue-snow-hint {
+    padding: 6px 18px;
   }
 
   .snow-controls {
@@ -614,28 +663,28 @@ body {
 }
 
 .frost-headline {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
+  font-family: var(--font-project);
+  font-style: normal;
   font-weight: 400;
-  font-size: clamp(1.55rem, 3.8vmin, 2.55rem);
-  line-height: 1.3;
-  letter-spacing: 0.03em;
-  color: rgba(236, 246, 255, 0.94);
+  font-size: clamp(1.95rem, 4.6vmin, 3.05rem);
+  line-height: 1.32;
+  letter-spacing: 0.02em;
+  color: rgba(236, 246, 255, 0.95);
   text-shadow:
     0 2px 18px rgba(8, 18, 34, 0.88),
-    0 0 28px rgba(180, 222, 255, 0.28);
+    0 0 28px rgba(180, 222, 255, 0.30);
 }
 
 .frost-prompt {
-  margin-top: 14px;
+  margin-top: 12px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: 'Montserrat', sans-serif;
-  font-weight: 300;
-  font-size: clamp(0.76rem, 1.85vmin, 0.92rem);
-  letter-spacing: 0.14em;
-  color: rgba(214, 236, 255, 0.84);
+  font-family: var(--font-project);
+  font-weight: 400;
+  font-size: clamp(1.25rem, 2.5vmin, 1.62rem);
+  letter-spacing: 0.03em;
+  color: rgba(218, 238, 255, 0.88);
   text-shadow:
     0 2px 14px rgba(8, 18, 34, 0.92),
     0 0 18px rgba(180, 222, 255, 0.24);
@@ -653,16 +702,15 @@ body {
   right: calc(env(safe-area-inset-right) + 22px);
   min-width: 54px;
   min-height: 36px;
-  padding: 7px 14px;
+  padding: 6px 16px;
   border-radius: 999px;
   border: 1px solid rgba(207, 232, 255, 0.24);
   background: rgba(12, 24, 42, 0.36);
-  color: rgba(214, 235, 255, 0.62);
-  font-family: 'Montserrat', sans-serif;
-  font-size: 11.5px;
+  color: rgba(214, 235, 255, 0.68);
+  font-family: var(--font-project);
+  font-size: 1.05rem;
   font-weight: 400;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0.04em;
   cursor: pointer;
   pointer-events: auto;
   transition: opacity 0.35s ease, color 0.25s ease, border-color 0.25s ease, background 0.25s ease;
@@ -1050,13 +1098,11 @@ body {
 }
 
 .card-caption-date {
-  margin-top: 5px;
-  font-family: 'Montserrat', sans-serif;
-  font-weight: 500;
-  font-size: 0.66rem;
-  letter-spacing: 0.26em;
-  text-indent: 0.26em;
-  text-transform: uppercase;
+  margin-top: 4px;
+  font-family: var(--font-project);
+  font-weight: 400;
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
   color: #f6cf78;
   text-shadow:
     0 0 6px rgba(216, 28, 48, 0.62),
@@ -1100,11 +1146,10 @@ body {
 }
 
 .card-back-kicker {
-  font-family: 'Montserrat', sans-serif;
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.24em;
-  text-indent: 0.24em;
+  font-family: var(--font-project);
+  font-size: 1.12rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
 }
 
 .card-back-display {
@@ -1184,15 +1229,15 @@ body {
 
 .card-inline-edit-btn {
   margin-top: 12px;
-  padding: 5px 13px;
+  padding: 5px 15px;
   border-radius: 999px;
   border: 1px solid rgba(245, 198, 96, 0.55);
   background: rgba(44, 16, 30, 0.76);
   color: #ffe48f;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 10.5px;
-  font-weight: 500;
-  letter-spacing: 0.05em;
+  font-family: var(--font-project);
+  font-size: 1.02rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
   cursor: pointer;
   flex-shrink: 0;
   text-shadow: 0 0 6px rgba(220, 30, 48, 0.65);
@@ -1218,11 +1263,10 @@ body {
 }
 
 .card-editor-label {
-  font-family: 'Montserrat', sans-serif;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
+  font-family: var(--font-project);
+  font-size: 1.02rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
   color: #f4cd76;
   text-align: left;
 }
@@ -1273,8 +1317,8 @@ body {
   border: none;
   background: transparent;
   color: #e4bd72;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 11px;
+  font-family: var(--font-project);
+  font-size: 1.05rem;
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1285,15 +1329,15 @@ body {
 }
 
 .card-editor-save {
-  padding: 8px 16px;
+  padding: 7px 18px;
   border-radius: 999px;
   border: 1px solid rgba(255, 224, 130, 0.75);
   background: linear-gradient(135deg, #e5b75a 0%, #b56c18 100%);
   color: #fffdf6;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
+  font-family: var(--font-project);
+  font-size: 1.08rem;
+  font-weight: 400;
+  letter-spacing: 0.03em;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(212, 38, 56, 0.36);
   transition: transform 0.18s ease, filter 0.18s ease;
@@ -1341,9 +1385,9 @@ body {
 }
 
 .card-secret-title {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-size: 1rem;
-  font-weight: 600;
+  font-family: var(--font-project);
+  font-size: 1.38rem;
+  font-weight: 400;
   color: #ffe28c;
 }
 
@@ -1375,10 +1419,10 @@ body {
 }
 
 .card-secret-label {
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-project);
+  font-size: 1.12rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
   color: #f6d58a;
 }
 
@@ -1389,13 +1433,13 @@ body {
 }
 
 .card-secret-btn {
-  padding: 6px 11px;
+  padding: 5px 13px;
   border-radius: 999px;
   border: 1px solid rgba(245, 202, 104, 0.4);
   background: rgba(18, 26, 46, 0.78);
   color: #ffefc2;
-  font-family: 'Montserrat', sans-serif;
-  font-size: 11px;
+  font-family: var(--font-project);
+  font-size: 1.02rem;
   cursor: pointer;
 }
 

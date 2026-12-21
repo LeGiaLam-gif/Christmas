@@ -33,17 +33,16 @@ function createPlaceholderTexture() {
   return tex;
 }
 
-function createCaptionTexture(caption, date) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 110;
+function drawCaptionCanvas(canvas, caption, date) {
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#d8d8d8';
+  ctx.fillStyle = '#241222';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = '#303640';
-  ctx.font = 'italic 600 22px Georgia, serif';
+  ctx.fillStyle = '#ffe384';
+  ctx.strokeStyle = 'rgba(218, 28, 48, 0.82)';
+  ctx.lineWidth = 1.2;
+  ctx.font = '400 28px Belinda, "Great Vibes", Georgia, cursive';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -53,7 +52,7 @@ function createCaptionTexture(caption, date) {
   let line = '';
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > 466 && line) {
+    if (ctx.measureText(test).width > 460 && line) {
       lines.push(line);
       line = w;
     } else {
@@ -63,19 +62,36 @@ function createCaptionTexture(caption, date) {
   if (line) lines.push(line);
 
   if (lines.length === 1) {
+    ctx.strokeText(lines[0], canvas.width / 2, 42, 472);
     ctx.fillText(lines[0], canvas.width / 2, 42, 472);
   } else {
+    ctx.strokeText(lines[0], canvas.width / 2, 28, 472);
     ctx.fillText(lines[0], canvas.width / 2, 28, 472);
     const second = lines.length > 2 ? `${lines.slice(1).join(' ')}` : lines[1];
-    ctx.fillText(second, canvas.width / 2, 56, 472);
+    ctx.strokeText(second, canvas.width / 2, 58, 472);
+    ctx.fillText(second, canvas.width / 2, 58, 472);
   }
 
-  ctx.fillStyle = '#626b78';
-  ctx.font = '400 16px Montserrat, sans-serif';
-  ctx.fillText(String(date || '').toUpperCase(), canvas.width / 2, 90);
+  ctx.fillStyle = '#f4cb74';
+  ctx.font = '400 20px Belinda, "Great Vibes", Georgia, cursive';
+  ctx.fillText(String(date || ''), canvas.width / 2, 90);
+}
+
+function createCaptionTexture(caption, date) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 110;
+  drawCaptionCanvas(canvas, caption, date);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => {
+      drawCaptionCanvas(canvas, caption, date);
+      tex.needsUpdate = true;
+    });
+  }
   return tex;
 }
 

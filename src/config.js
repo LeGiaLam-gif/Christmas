@@ -21,23 +21,27 @@ export const GESTURES = Object.freeze({
 });
 
 export const PERSONALIZATION = {
-  // Tiêu đề chính trên màn TREE (Playfair Display)
+  // Tiêu đề chính trên màn TREE (font Belinda đồng bộ toàn dự án)
   title: 'Merry Christmas',
   // Dòng phụ dưới tiêu đề màn TREE
-  subtitle: 'A LITTLE WINTER GIFT FOR YOU',
+  subtitle: 'A little winter gift for you',
   // Dòng gợi ý phía dưới cây trên màn TREE
   clickHint: 'Click the tree to unwrap the magic',
-  // Nút chuyển sang cảnh cuối hiện ở đáy màn hình EXPLODE sau khi đã xem >= 1 ảnh
+  // Nút chuyển sang cảnh cuối hiện ở đáy màn hình EXPLODE (giao diện 3) sau khi đã xem >= 1 ảnh
   continueFinalHint: 'Continue to the final scene',
   // Dòng gợi ý đóng ảnh khi đang phóng to ảnh (PHOTO) trên máy tính và cảm ứng
   photoCloseHint: 'Click anywhere to close',
   photoCloseHintTouch: 'Tap anywhere to close',
-  // Nhãn & tooltip cho nút xem lại từ đầu ("↺") ở góc dưới trái cảnh SNOW
+  // Nhãn & tooltip cho nút xem lại từ đầu ("↺") ở góc dưới trái cảnh SNOW (giao diện 4)
   replayLabel: 'Xem lại từ đầu',
-  // Lời nhắn 2 dòng góc trên trái ở cảnh SNOW (hiện dần ở giai đoạn 2.2-3.0s)
-  storyLines: ["Next time, let's watch", 'the snow fall together.'],
+  // Lời nhắn ở góc trên trái trong cảnh SNOW (giao diện 4)
+  storyLines: [
+    "I hope that next Christmas, we'll get to share",
+    'those little moments together, creating memories',
+    'of our own instead of sending wishes from afar.',
+  ],
   // Dòng phụ nhỏ dưới vạch mảnh ở cảnh SNOW
-  storySubline: 'MERRY CHRISTMAS',
+  storySubline: 'Merry Christmas',
 };
 
 /**
@@ -180,7 +184,7 @@ export const CARD_CONFIG = {
   // Tốc độ bay ra của 7 tấm thẻ trong không gian EXPLODE (càng nhỏ bay càng chậm & êm; cũ: 7.2 -> mới: 2.2)
   flyOutSpeed: 2.2,
   // Thời gian tấm thẻ bay phóng từ vị trí bấm ra giữa màn hình khi mở thẻ (giây; mặc định 1.5s)
-  flyOutDuration: 1.5,
+  flyOutDuration: 3.0,
   // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
   useLiveWinterArt: true,
   // Lời chúc dự phòng nếu thẻ chưa có nội dung riêng

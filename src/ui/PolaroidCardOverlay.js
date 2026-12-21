@@ -481,7 +481,7 @@ export class PolaroidCardOverlay {
     const title = this.activeItem?.caption || '';
 
     if (this.backKickerEl) {
-      this.backKickerEl.textContent = `LETTER ${num} / ${String(PHOTO_ITEMS.length).padStart(2, '0')}`;
+      this.backKickerEl.textContent = `Letter ${num} / ${String(PHOTO_ITEMS.length).padStart(2, '0')}`;
     }
     if (this.backTitleEl) {
       this.backTitleEl.textContent = `${num}. ${title}`;
@@ -708,7 +708,7 @@ export class PolaroidCardOverlay {
       this.captionEl.textContent = this.activeItem.caption || '';
     }
     if (this.dateEl) {
-      this.dateEl.textContent = `NO. ${num} • ${this.activeItem.date || `${num} / 07`}`;
+      this.dateEl.textContent = `No. ${num} · ${this.activeItem.date || `${num} / 07`}`;
     }
 
     this._loadCardContent(idx);
