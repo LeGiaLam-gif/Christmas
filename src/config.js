@@ -57,10 +57,12 @@ export const frost = {
   enabled: true,
   // Chỉ chiếu 1 lần trong cùng phiên duyệt web (sessionStorage); tab mới sẽ chiếu lại
   showOnce: true,
-  // Số giây không thao tác trước khi lớp sương tự tan dần trong 2 giây (đặt 0 để tắt tự tan)
-  autoClearDelay: 5.0,
-  // Cho phép chạm/click 1 điểm (không kéo) để tan nhanh cả màn hình (đặt false nếu muốn bắt buộc phải gạt lau)
-  tapToClear: true,
+  // Số giây không thao tác trước khi lớp sương tự tan (0 = KHÔNG BAO GIỜ tự biến mất; >0 = tự tan sau N giây)
+  autoClearDelay: 0,
+  // Cho phép chạm/click 1 điểm hoặc Enter/Space tan nhanh (false = bắt buộc phải kéo/gạt lau sương)
+  tapToClear: false,
+  // Cho phép bỏ qua bằng nút "Skip" và phím Esc (false = ẩn nút Skip & khóa Esc, bắt buộc gạt lau đủ ngưỡng)
+  allowSkip: false,
   // Bán kính cọ lau sương tính theo tỉ lệ cạnh ngắn màn hình (0.09 = 9%; tăng lên 0.12–0.15 để lau nhanh hơn)
   brushRadius: 0.09,
   // Tỉ lệ diện tích đã lau tối thiểu để mở vào màn hình chính (0.75 = phải gạt bỏ trên 75% lớp sương)
@@ -73,9 +75,9 @@ export const frost = {
   method: 'A',
   // Dòng chữ chính màu trắng băng giữa màn hình khi mở trang (mờ dần hết ở ~25% đã lau)
   headline: "It's a quiet winter night outside...",
-  // Dòng gợi ý bên dưới (cảm ứng giữ nguyên "Swipe or tap")
-  prompt: 'Swipe or tap to clear the frost',
-  // Nhãn nút bỏ qua nhỏ ở góc dưới phải
+  // Dòng gợi ý bên dưới
+  prompt: 'Swipe to clear the frost',
+  // Nhãn nút bỏ qua nhỏ ở góc dưới phải (chỉ hiện khi allowSkip: true)
   skipLabel: 'Skip',
 };
 

@@ -168,8 +168,10 @@ export class FrostController {
       this.promptTextEl.textContent = frost.prompt;
     }
     if (this.skipBtnEl) {
+      const canSkip = frost.allowSkip !== false;
       this.skipBtnEl.textContent = frost.skipLabel || 'Skip';
-      this.skipBtnEl.classList.remove('is-hidden');
+      this.skipBtnEl.hidden = !canSkip;
+      this.skipBtnEl.classList.toggle('is-hidden', !canSkip);
     }
     if (this.copyEl) {
       this.copyEl.style.opacity = '1';
@@ -506,6 +508,7 @@ export class FrostController {
   }
 
   _handleSkipClick(e) {
+    if (frost.allowSkip === false) return;
     e.stopPropagation();
     this.skip();
   }
@@ -514,6 +517,7 @@ export class FrostController {
     if (this.disposed || this.phase === 'DONE') return;
 
     if (e.key === 'Escape') {
+      if (frost.allowSkip === false) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       this.skip();
@@ -521,6 +525,7 @@ export class FrostController {
     }
 
     if (this.phase === 'OPEN' && (e.key === 'Enter' || e.key === ' ' || e.code === 'Space')) {
+      if (frost.tapToClear === false) return;
       if (this.skipBtnEl && document.activeElement === this.skipBtnEl) {
         return;
       }
