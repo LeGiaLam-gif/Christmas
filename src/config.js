@@ -74,31 +74,117 @@ export const frost = {
 };
 
 export const PHOTO_ITEMS = [
-  { url: '/public/photos/1.jpg', caption: 'First Snowfall', theme: 'aurora', date: 'Dec 01' },
-  { url: '/public/photos/2.jpg', caption: 'Warm Cocoa Night', theme: 'cocoa', date: 'Dec 05' },
-  { url: '/public/photos/3.jpg', caption: 'Starlit Pines', theme: 'forest', date: 'Dec 09' },
-  { url: '/public/photos/4.jpg', caption: 'Lanterns by the Lake', theme: 'lanterns', date: 'Dec 12' },
-  { url: '/public/photos/5.jpg', caption: 'Midnight Walk', theme: 'moon', date: 'Dec 15' },
-  { url: '/public/photos/6.jpg', caption: 'Cabin Glow', theme: 'cabin', date: 'Dec 17' },
-  { url: '/public/photos/7.jpg', caption: 'Golden Ribbons', theme: 'bokeh', date: 'Dec 19' },
-  { url: '/public/photos/8.jpg', caption: 'Under the Aurora', theme: 'aurora2', date: 'Dec 21' },
-  { url: '/public/photos/9.jpg', caption: 'Winter Constellations', theme: 'stars', date: 'Dec 23' },
-  { url: '/public/photos/10.jpg', caption: 'Christmas Eve Wish', theme: 'tree', date: 'Dec 25' },
+  {
+    number: '01',
+    url: '/public/photos/1.jpg',
+    caption: 'A Little Warmth, just for dqn',
+    theme: 'aurora',
+    date: '01 / 07',
+    wish:
+      'May the winter winds remind you\n' +
+      'to cherish the little warmth around you,\n' +
+      'and may even the coldest days\n' +
+      'leave you with something lovely to remember.',
+  },
+  {
+    number: '02',
+    url: '/public/photos/2.jpg',
+    caption: "Wherever You Are, You'll Find Me Here",
+    theme: 'cocoa',
+    date: '02 / 07',
+    wish:
+      "Sometimes, there needn't be a special reason\n" +
+      'to reach out or start a conversation.\n\n' +
+      "Whether it's a little story, a passing thought,\n" +
+      "or simply a moment you'd like to share,\n" +
+      'you know where to find me.',
+  },
+  {
+    number: '03',
+    url: '/public/photos/3.jpg',
+    caption: 'May Life Grant You Moments of Stillness',
+    theme: 'forest',
+    date: '03 / 07',
+    wish:
+      'Amid all the things that keep you busy,\n' +
+      'I hope you find a little time for yourself.\n\n' +
+      'To slow down, take a deep breath,\n' +
+      'and let the world pass by for a while.\n' +
+      'Not every moment needs to be spent in a hurry.',
+  },
+  {
+    number: '04',
+    url: '/public/photos/4.jpg',
+    caption: 'May Joy Find You When You Least Expect It',
+    theme: 'lanterns',
+    date: '04 / 07',
+    wish:
+      'May this winter bring you little surprises,\n' +
+      'unexpected moments of happiness,\n' +
+      'and reasons to smile when you least expect them.\n\n' +
+      "Sometimes, it's the smallest things\n" +
+      'that make an ordinary day worth remembering.',
+  },
+  {
+    number: '05',
+    url: '/public/photos/5.jpg',
+    caption: 'May the Days Ahead Be Kinder to You',
+    theme: 'moon',
+    date: '05 / 07',
+    wish:
+      'May the days ahead be gentle with you,\n' +
+      'and may whatever weighs on your heart\n' +
+      'grow lighter with time.\n\n' +
+      'Even when winter settles around you,\n' +
+      "I hope there's always a little sunshine\n" +
+      'somewhere within.',
+  },
+  {
+    number: '06',
+    url: '/public/photos/6.jpg',
+    caption: 'If Ever the World Grows Too Heavy',
+    theme: 'cabin',
+    date: '06 / 07',
+    wish:
+      'Not every burden needs an answer,\n' +
+      'and not every difficult day needs advice.\n\n' +
+      'Sometimes, all we need is someone\n' +
+      'willing to listen without asking too much.\n\n' +
+      'So, if the world ever feels a little too heavy,\n' +
+      "you don't have to carry it all alone. And remember, I'll always be here, a little something for you to lean on.",
+  },
+  {
+    number: '07',
+    url: '/public/photos/7.jpg',
+    caption: 'Perhaps, One Day, Time Will Be Kind Enough to Let Us Meet',
+    theme: 'bokeh',
+    date: '07 / 07',
+    wish:
+      'Merry Christmas!\n\n' +
+      'Perhaps, on some unhurried winter day,\n' +
+      "we'll find ourselves sitting over a warm cup of coffee,\n" +
+      'with nowhere in particular to be.\n\n' +
+      'Just a little music, a few passing stories,\n' +
+      'and conversations that need neither a beginning\n' +
+      'nor an ending.\n\n' +
+      "It would be lovely, wouldn't it?",
+  },
 ];
 
 /**
  * Cấu hình tấm thiệp Polaroid 3D trung tâm ở trạng thái PHOTO (lật 180°, nhập lời chúc & chữ ký).
  */
 export const CARD_CONFIG = {
-  // Chỉ số thẻ mặc định khi mở bằng phím 3 (6 = "Golden Ribbons" • DEC 19)
-  defaultPhotoIndex: 6,
+  // Chỉ số thẻ mặc định khi mở bằng phím 3 (0 = thẻ 01 "A Little Warmth, just for dqn")
+  defaultPhotoIndex: 0,
+  // Tốc độ bay ra của 7 tấm thẻ trong không gian EXPLODE (càng nhỏ bay càng chậm & êm; cũ: 7.2 -> mới: 2.2)
+  flyOutSpeed: 2.2,
   // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
   useLiveWinterArt: true,
-  // Lời chúc Giáng Sinh trữ tình mặc định trên mặt sau tấm thiệp
-  defaultWish:
-    'Giữa đêm đông lặng lẽ ánh sao và tuyết rơi khe khẽ,\nchúc bạn một mùa Giáng Sinh thật ấm áp, an yên\nvà luôn giữ trọn những khoảnh khắc lấp lánh bên người thương.',
-  // Chữ ký mặc định ở cuối mặt sau tấm thiệp
-  defaultSignature: '— Gửi đến bạn một mùa đông thật dịu dàng',
+  // Lời chúc dự phòng nếu thẻ chưa có nội dung riêng
+  defaultWish: 'Merry Christmas!',
+  // Chữ ký mặc định ở cuối mặt sau tấm thiệp (để trống nếu muốn hiển thị nguyên văn nội dung từng thẻ)
+  defaultSignature: '',
 };
 
 export const COLORS = {
@@ -174,8 +260,8 @@ export const light = {
 };
 
 export const TRANSITION_CONFIG = {
-  defaultDuration: 1.5,
-  photoDuration: 1.25,
+  defaultDuration: 1.85,
+  photoDuration: 1.75,
   // Chuỗi chuyển cảnh điện ảnh sang SNOW trong 3.0 giây (easeInOutCubic theo 4 giai đoạn)
   snowDuration: 3.0,
 };

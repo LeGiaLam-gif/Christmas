@@ -41,14 +41,36 @@ function createCaptionTexture(caption, date) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = '#303640';
-  ctx.font = 'italic 600 32px Georgia, serif';
+  ctx.font = 'italic 600 22px Georgia, serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(caption, canvas.width / 2, 44);
+
+  // Word-wrap long poetic titles gracefully onto up to 2 centered lines
+  const words = String(caption || '').split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > 466 && line) {
+      lines.push(line);
+      line = w;
+    } else {
+      line = test;
+    }
+  }
+  if (line) lines.push(line);
+
+  if (lines.length === 1) {
+    ctx.fillText(lines[0], canvas.width / 2, 42, 472);
+  } else {
+    ctx.fillText(lines[0], canvas.width / 2, 28, 472);
+    const second = lines.length > 2 ? `${lines.slice(1).join(' ')}` : lines[1];
+    ctx.fillText(second, canvas.width / 2, 56, 472);
+  }
 
   ctx.fillStyle = '#626b78';
-  ctx.font = '400 18px Montserrat, sans-serif';
-  ctx.fillText(date.toUpperCase(), canvas.width / 2, 84);
+  ctx.font = '400 16px Montserrat, sans-serif';
+  ctx.fillText(String(date || '').toUpperCase(), canvas.width / 2, 90);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -56,7 +78,7 @@ function createCaptionTexture(caption, date) {
 }
 
 /**
- * 10 Polaroid frames strictly active in EXPLODE and PHOTO states (hidden in TREE and SNOW).
+ * 7 Polaroid frames strictly active in EXPLODE and PHOTO states (hidden in TREE and SNOW).
  * Kept off BLOOM_LAYER and rendered as solid occluders in Pass 1 so zoomed photos stay
  * razor-sharp with zero bloom bleed-through or glare.
  */
@@ -293,7 +315,8 @@ export class PolaroidGallery {
       .invert()
       .multiply(camera.quaternion);
 
-    const smoothAlpha = reducedMotion ? 1.0 : 1 - Math.exp(-7.2 * dt);
+    const flyOutSpeed = CARD_CONFIG.flyOutSpeed ?? 2.2;
+    const smoothAlpha = reducedMotion ? 1.0 : 1 - Math.exp(-flyOutSpeed * dt);
 
     for (let i = 0; i < this.cards.length; i++) {
       const card = this.cards[i];

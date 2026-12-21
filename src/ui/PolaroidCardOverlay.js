@@ -1,7 +1,7 @@
 import { CARD_CONFIG, PHOTO_ITEMS } from '../config.js';
 
-const STORAGE_WISH_KEY = 'christmas_card_custom_wish_v1';
-const STORAGE_SIG_KEY = 'christmas_card_custom_sig_v1';
+const STORAGE_WISH_PREFIX = 'christmas_card_wish_v2_';
+const STORAGE_SIG_PREFIX = 'christmas_card_sig_v2_';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -74,7 +74,8 @@ export class PolaroidCardOverlay {
     this.isOpen = false;
     this.isFlipped = false;
     this.isEditing = false;
-    this.activeItem = PHOTO_ITEMS[CARD_CONFIG.defaultPhotoIndex] || PHOTO_ITEMS[0];
+    this.activeIndex = CARD_CONFIG.defaultPhotoIndex ?? 0;
+    this.activeItem = PHOTO_ITEMS[this.activeIndex] || PHOTO_ITEMS[0];
 
     // 3D tilt damping state
     this._targetTiltX = 0;
@@ -102,14 +103,34 @@ export class PolaroidCardOverlay {
     this._lastTiltStr = '';
     this._lastGlareStr = '';
 
-    // Persisted custom wish & signature
-    this._wishText = this._loadStorage(STORAGE_WISH_KEY, CARD_CONFIG.defaultWish);
-    this._sigText = this._loadStorage(STORAGE_SIG_KEY, CARD_CONFIG.defaultSignature);
+    // Per-card persisted custom wish & signature (defaults to each card's own letter verbatim)
+    this._wishText = '';
+    this._sigText = '';
 
     this._bindDom();
     this._populateCornerFiligree();
-    this._renderBackText();
+    this._loadCardContent(this.activeIndex);
     this._bindEvents();
+  }
+
+  _getCardStorageId(index) {
+    const item = PHOTO_ITEMS[index] || PHOTO_ITEMS[0];
+    return item?.number || String(index + 1).padStart(2, '0');
+  }
+
+  _getDefaultWishForActive() {
+    return (this.activeItem && this.activeItem.wish) || CARD_CONFIG.defaultWish || '';
+  }
+
+  _getDefaultSigForActive() {
+    return (this.activeItem && this.activeItem.signature) || CARD_CONFIG.defaultSignature || '';
+  }
+
+  _loadCardContent(index) {
+    const id = this._getCardStorageId(index);
+    this._wishText = this._loadStorage(`${STORAGE_WISH_PREFIX}${id}`, this._getDefaultWishForActive());
+    this._sigText = this._loadStorage(`${STORAGE_SIG_PREFIX}${id}`, this._getDefaultSigForActive());
+    this._renderBackText();
   }
 
   _loadStorage(key, fallback) {
@@ -147,8 +168,11 @@ export class PolaroidCardOverlay {
     this.captionEl = document.getElementById('card-caption-title');
     this.dateEl = document.getElementById('card-caption-date');
 
+    this.backKickerEl = document.getElementById('card-back-kicker');
+    this.backTitleEl = document.getElementById('card-back-title');
     this.backDisplayEl = document.getElementById('card-back-display');
     this.backWishDisplayEl = document.getElementById('card-back-wish-display');
+    this.backDividerEl = document.getElementById('card-back-divider');
     this.backSigDisplayEl = document.getElementById('card-back-sig-display');
 
     this.backEditorEl = document.getElementById('card-back-editor');
@@ -293,10 +317,11 @@ export class PolaroidCardOverlay {
     if (this.btnResetWish) {
       this.btnResetWish.addEventListener('click', (e) => {
         e.stopPropagation();
-        this._wishText = CARD_CONFIG.defaultWish;
-        this._sigText = CARD_CONFIG.defaultSignature;
-        this._saveStorage(STORAGE_WISH_KEY, '');
-        this._saveStorage(STORAGE_SIG_KEY, '');
+        const id = this._getCardStorageId(this.activeIndex);
+        this._wishText = this._getDefaultWishForActive();
+        this._sigText = this._getDefaultSigForActive();
+        this._saveStorage(`${STORAGE_WISH_PREFIX}${id}`, '');
+        this._saveStorage(`${STORAGE_SIG_PREFIX}${id}`, '');
         if (this.wishInputEl) this.wishInputEl.value = this._wishText;
         if (this.sigInputEl) this.sigInputEl.value = this._sigText;
         this._renderBackText();
@@ -305,16 +330,18 @@ export class PolaroidCardOverlay {
 
     if (this.wishInputEl) {
       this.wishInputEl.addEventListener('input', () => {
+        const id = this._getCardStorageId(this.activeIndex);
         this._wishText = this.wishInputEl.value;
-        this._saveStorage(STORAGE_WISH_KEY, this._wishText);
+        this._saveStorage(`${STORAGE_WISH_PREFIX}${id}`, this._wishText);
         this._renderBackText();
       });
     }
 
     if (this.sigInputEl) {
       this.sigInputEl.addEventListener('input', () => {
+        const id = this._getCardStorageId(this.activeIndex);
         this._sigText = this.sigInputEl.value;
-        this._saveStorage(STORAGE_SIG_KEY, this._sigText);
+        this._saveStorage(`${STORAGE_SIG_PREFIX}${id}`, this._sigText);
         this._renderBackText();
       });
     }
@@ -356,19 +383,30 @@ export class PolaroidCardOverlay {
   }
 
   _renderBackText() {
+    const num = this.activeItem?.number || String(this.activeIndex + 1).padStart(2, '0');
+    const title = this.activeItem?.caption || '';
+
+    if (this.backKickerEl) {
+      this.backKickerEl.textContent = `LETTER ${num} / ${String(PHOTO_ITEMS.length).padStart(2, '0')}`;
+    }
+    if (this.backTitleEl) {
+      this.backTitleEl.textContent = `${num}. ${title}`;
+    }
     if (this.backWishDisplayEl) {
       const displayWish =
         this._wishText && this._wishText.trim().length > 0
           ? this._wishText
-          : CARD_CONFIG.defaultWish;
+          : this._getDefaultWishForActive();
       this.backWishDisplayEl.textContent = displayWish;
     }
+
+    const displaySig = (this._sigText || '').trim();
     if (this.backSigDisplayEl) {
-      const displaySig =
-        this._sigText && this._sigText.trim().length > 0
-          ? this._sigText
-          : CARD_CONFIG.defaultSignature;
       this.backSigDisplayEl.textContent = displaySig;
+      this.backSigDisplayEl.hidden = displaySig.length === 0;
+    }
+    if (this.backDividerEl) {
+      this.backDividerEl.hidden = displaySig.length === 0;
     }
   }
 
@@ -395,13 +433,14 @@ export class PolaroidCardOverlay {
   }
 
   _commitEditorValues(burstX, burstY) {
+    const id = this._getCardStorageId(this.activeIndex);
     if (this.wishInputEl) {
-      this._wishText = this.wishInputEl.value.trim() || CARD_CONFIG.defaultWish;
-      this._saveStorage(STORAGE_WISH_KEY, this._wishText);
+      this._wishText = this.wishInputEl.value.trim() || this._getDefaultWishForActive();
+      this._saveStorage(`${STORAGE_WISH_PREFIX}${id}`, this._wishText);
     }
     if (this.sigInputEl) {
-      this._sigText = this.sigInputEl.value.trim() || CARD_CONFIG.defaultSignature;
-      this._saveStorage(STORAGE_SIG_KEY, this._sigText);
+      this._sigText = this.sigInputEl.value.trim();
+      this._saveStorage(`${STORAGE_SIG_PREFIX}${id}`, this._sigText);
     }
     this._renderBackText();
     this.setEditing(false);
@@ -446,15 +485,19 @@ export class PolaroidCardOverlay {
     const idx =
       typeof photoIndex === 'number' && photoIndex >= 0 && photoIndex < PHOTO_ITEMS.length
         ? photoIndex
-        : CARD_CONFIG.defaultPhotoIndex;
+        : CARD_CONFIG.defaultPhotoIndex ?? 0;
+    this.activeIndex = idx;
     this.activeItem = PHOTO_ITEMS[idx] || PHOTO_ITEMS[0];
 
+    const num = this.activeItem.number || String(idx + 1).padStart(2, '0');
     if (this.captionEl) {
-      this.captionEl.textContent = this.activeItem.caption || 'Golden Ribbons';
+      this.captionEl.textContent = this.activeItem.caption || '';
     }
     if (this.dateEl) {
-      this.dateEl.textContent = String(this.activeItem.date || 'Dec 19').toUpperCase();
+      this.dateEl.textContent = `NO. ${num} • ${this.activeItem.date || `${num} / 07`}`;
     }
+
+    this._loadCardContent(idx);
 
     // Use the live 3D twilight forest + moving golden bokeh painting by default;
     // optionally layer custom image if user switches CARD_CONFIG.useLiveWinterArt = false
@@ -505,7 +548,7 @@ export class PolaroidCardOverlay {
         if (!this.isOpen && this.overlayEl) {
           this.overlayEl.hidden = true;
         }
-      }, 420);
+      }, 980);
     }
   }
 

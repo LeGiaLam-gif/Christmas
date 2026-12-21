@@ -732,7 +732,7 @@ body {
   padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s ease;
+  transition: opacity 0.95s ease-out, visibility 0.95s ease;
 }
 
 .photo-card-overlay.is-open {
@@ -765,8 +765,8 @@ body {
   align-items: center;
   gap: 16px;
   max-width: 100%;
-  transform: translateY(18px) scale(0.94);
-  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  transform: translateY(48px) scale(0.72);
+  transition: transform 1.25s cubic-bezier(0.16, 1, 0.3, 1);
   pointer-events: none;
 }
 
@@ -781,7 +781,7 @@ body {
 }
 
 .card-tilt-shell {
-  width: min(86vw, 370px, calc(66dvh * 0.774));
+  width: min(88vw, 396px, calc(78dvh * 0.774));
   aspect-ratio: 370 / 478;
   transform-style: preserve-3d;
   will-change: transform;
@@ -1005,20 +1005,21 @@ body {
   font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
   font-style: italic;
   font-weight: 600;
-  font-size: clamp(1.5rem, 3.6vmin, 1.98rem);
-  line-height: 1.12;
-  letter-spacing: 0.02em;
+  font-size: clamp(1.12rem, 2.55vmin, 1.44rem);
+  line-height: 1.18;
+  letter-spacing: 0.015em;
   color: #2c241d;
+  padding: 0 12px;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
 }
 
 .card-caption-date {
-  margin-top: 4px;
+  margin-top: 5px;
   font-family: 'Montserrat', sans-serif;
   font-weight: 500;
-  font-size: 0.72rem;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
+  font-size: 0.68rem;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
   text-transform: uppercase;
   color: #7b6647;
 }
@@ -1032,7 +1033,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 20px 18px 18px;
+  padding: 18px 18px 16px;
   border-radius: 10px;
   border: 1px solid rgba(188, 146, 68, 0.42);
   box-shadow: inset 0 0 0 4px rgba(251, 246, 236, 0.8), inset 0 0 0 5px rgba(188, 146, 68, 0.22);
@@ -1041,75 +1042,93 @@ body {
 .card-back-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   color: #9e7229;
+  flex-shrink: 0;
 }
 
 .card-back-star {
-  font-size: 12px;
+  font-size: 11px;
   color: #c89336;
 }
 
 .card-back-kicker {
   font-family: 'Montserrat', sans-serif;
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 500;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
 }
 
 .card-back-display {
   flex: 1;
   width: 100%;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 12px 4px 4px;
+  padding: 8px 4px 2px;
+}
+
+.card-back-title {
+  font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(0.96rem, 2.05vmin, 1.15rem);
+  line-height: 1.26;
+  color: #7a5219;
+  margin-bottom: 11px;
+  padding: 0 6px;
 }
 
 .card-back-wish-display {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-style: italic;
   font-weight: 500;
-  font-size: clamp(1.12rem, 2.55vmin, 1.38rem);
-  line-height: 1.56;
+  font-size: clamp(0.94rem, 1.92vmin, 1.12rem);
+  line-height: 1.46;
   color: #2f251b;
   white-space: pre-line;
   word-break: break-word;
-  max-height: 225px;
   overflow-y: auto;
+  max-height: 280px;
+  padding: 0 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(186, 142, 64, 0.42) transparent;
 }
 
 .card-back-divider {
-  width: 58px;
+  width: 52px;
   height: 1px;
-  margin: 18px 0 14px;
+  margin: 12px 0 9px;
   background: linear-gradient(90deg, rgba(190, 146, 64, 0), rgba(190, 146, 64, 0.8), rgba(190, 146, 64, 0));
+  flex-shrink: 0;
 }
 
 .card-back-sig-display {
   font-family: 'Playfair Display', Georgia, serif;
   font-style: italic;
   font-weight: 500;
-  font-size: clamp(0.9rem, 2vmin, 1.05rem);
+  font-size: clamp(0.86rem, 1.8vmin, 0.98rem);
   color: #7c5922;
   letter-spacing: 0.02em;
 }
 
 .card-inline-edit-btn {
-  margin-top: 20px;
-  padding: 6px 13px;
+  margin-top: 14px;
+  padding: 5px 12px;
   border-radius: 999px;
   border: 1px solid rgba(176, 132, 54, 0.42);
   background: rgba(255, 250, 240, 0.72);
   color: #7d591f;
   font-family: 'Montserrat', sans-serif;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.05em;
   cursor: pointer;
+  flex-shrink: 0;
   transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease;
 }
 
