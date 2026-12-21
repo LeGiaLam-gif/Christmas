@@ -735,13 +735,15 @@ export class PolaroidCardOverlay {
       this.flipperEl.classList.remove('is-flipped');
     }
     if (this.overlayEl && this.stageColumnEl) {
+      const flySec = Math.max(0.2, Number(CARD_CONFIG.flyOutDuration ?? 1.5));
+      this.overlayEl.style.setProperty('--card-fly-duration', `${flySec}s`);
       this.overlayEl.hidden = false;
       this.overlayEl.setAttribute('aria-hidden', 'false');
       this.overlayEl.classList.remove('is-open');
       this.stageColumnEl.classList.add('is-instant');
       this.stageColumnEl.style.setProperty('--fly-from-x', `${dx.toFixed(1)}px`);
       this.stageColumnEl.style.setProperty('--fly-from-y', `${dy.toFixed(1)}px`);
-      // Force layout at origin point before gliding smoothly over 1.0s into center stage
+      // Force layout at origin point before gliding smoothly over flyOutDuration (1.5s) into center stage
       void this.stageColumnEl.offsetWidth;
       this.stageColumnEl.classList.remove('is-instant');
       this.overlayEl.classList.add('is-open');
@@ -762,13 +764,14 @@ export class PolaroidCardOverlay {
     this.closeSecretUpload();
 
     if (this.overlayEl) {
+      const flyMs = Math.round(Math.max(0.2, Number(CARD_CONFIG.flyOutDuration ?? 1.5)) * 1000) + 60;
       this.overlayEl.classList.remove('is-open');
       this.overlayEl.setAttribute('aria-hidden', 'true');
       window.setTimeout(() => {
         if (!this.isOpen && this.overlayEl) {
           this.overlayEl.hidden = true;
         }
-      }, 920);
+      }, flyMs);
     }
   }
 

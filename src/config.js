@@ -179,6 +179,8 @@ export const CARD_CONFIG = {
   defaultPhotoIndex: 0,
   // Tốc độ bay ra của 7 tấm thẻ trong không gian EXPLODE (càng nhỏ bay càng chậm & êm; cũ: 7.2 -> mới: 2.2)
   flyOutSpeed: 2.2,
+  // Thời gian tấm thẻ bay phóng từ vị trí bấm ra giữa màn hình khi mở thẻ (giây; mặc định 1.5s)
+  flyOutDuration: 1.5,
   // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
   useLiveWinterArt: true,
   // Lời chúc dự phòng nếu thẻ chưa có nội dung riêng

@@ -732,7 +732,7 @@ body {
   padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.85s ease-out, visibility 0.85s ease;
+  transition: opacity var(--card-fly-duration, 1.5s) ease-out, visibility var(--card-fly-duration, 1.5s) ease;
 }
 
 .photo-card-overlay.is-open {
@@ -757,7 +757,7 @@ body {
   pointer-events: none;
 }
 
-/* Smooth 1.0s fly-out from the exact clicked Polaroid screen position into center stage */
+/* Smooth 1.5s fly-out from the exact clicked Polaroid screen position into center stage (configurable via CARD_CONFIG.flyOutDuration) */
 .card-stage-column {
   position: relative;
   z-index: 5;
@@ -769,8 +769,8 @@ body {
   opacity: 0.12;
   transform: translate3d(var(--fly-from-x, 0px), var(--fly-from-y, 88px), 0) scale(0.22) rotate(-7deg);
   transition:
-    transform 1.0s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.92s cubic-bezier(0.22, 1, 0.36, 1);
+    transform var(--card-fly-duration, 1.5s) cubic-bezier(0.16, 1, 0.3, 1),
+    opacity var(--card-fly-duration, 1.5s) cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
