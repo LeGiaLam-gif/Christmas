@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   APP_STATES,
+  CARD_CONFIG,
   COLORS,
   PHOTO_ITEMS,
   tree,
@@ -230,21 +231,9 @@ export class PolaroidGallery {
       }
     }
 
-    // Fallback when pressing Key 3 directly from TREE (before cards have unfolded)
+    // Fallback when pressing Key 3 directly from TREE (before cards have unfolded): open signature "Golden Ribbons"
     if (!foundVisible) {
-      for (let i = 0; i < this.cards.length; i++) {
-        this._tempVec.copy(this.cards[i].scatterPos);
-        this.group.localToWorld(this._tempVec);
-        this._tempVec.project(camera);
-        if (this._tempVec.z < 1.0 && this._tempVec.z > -1.0) {
-          const distSq =
-            this._tempVec.x * this._tempVec.x + this._tempVec.y * this._tempVec.y;
-          if (distSq < bestDistSq) {
-            bestDistSq = distSq;
-            bestIndex = i;
-          }
-        }
-      }
+      bestIndex = Math.max(0, Math.min(this.cards.length - 1, CARD_CONFIG.defaultPhotoIndex ?? 6));
     }
 
     this.activeIndex = bestIndex;
@@ -311,17 +300,11 @@ export class PolaroidGallery {
       const isSelected = isPhoto && i === this.activeIndex && photoSnowFade > 0.05;
 
       if (isSelected) {
-        if (reducedMotion) {
-          card.group.position.copy(this._tempLocalTarget);
-          card.group.quaternion.copy(this._tempTargetLocalQuat);
-          card.group.scale.setScalar(zoomedScale);
-        } else {
-          card.group.position.lerp(this._tempLocalTarget, smoothAlpha);
-          card.group.quaternion.slerp(this._tempTargetLocalQuat, smoothAlpha);
-          const s = card.group.scale.x + (zoomedScale - card.group.scale.x) * smoothAlpha;
-          card.group.scale.setScalar(s);
-        }
-        card.group.visible = cardOpacity > 0.01;
+        // Selected card is presented by the central interactive 3D PolaroidCardOverlay; hide the flat 3D plane cleanly
+        card.group.position.copy(this._tempLocalTarget);
+        card.group.quaternion.copy(this._tempTargetLocalQuat);
+        card.group.scale.setScalar(0.001);
+        card.group.visible = false;
       } else {
         if (reducedMotion) {
           card.group.position.copy(card.scatterPos);

@@ -155,8 +155,9 @@ export class StoryOverlay {
       this.continueBtnEl.classList.add('is-hidden');
     }
 
+    // Old bottom PHOTO close hint stays hidden because PolaroidCardOverlay displays its own integrated hint & bar
     if (this.photoCloseHintEl) {
-      this.photoCloseHintEl.classList.toggle('is-hidden', !isPhoto);
+      this.photoCloseHintEl.classList.add('is-hidden');
     }
 
     if (this.mainControlsEl) {
@@ -210,9 +211,8 @@ export class StoryOverlay {
       this.continueBtnEl.classList.toggle('is-hidden', !showContinue);
     }
 
-    // Subtle PHOTO close hint shown cleanly when viewing a zoomed photo
     if (this.photoCloseHintEl) {
-      this.photoCloseHintEl.classList.toggle('is-hidden', state !== APP_STATES.PHOTO);
+      this.photoCloseHintEl.classList.add('is-hidden');
     }
 
     // SNOW Stage 4 (2.2-3.0s): fade in editorial quote + 2 bottom-left controls smoothly

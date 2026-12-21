@@ -26,6 +26,7 @@ import { DistantVillage } from './layers/DistantVillage.js';
 import { HandSkeletonCanvas } from './ui/HandSkeletonCanvas.js';
 import { StoryOverlay } from './ui/StoryOverlay.js';
 import { FrostController } from './ui/FrostController.js';
+import { PolaroidCardOverlay } from './ui/PolaroidCardOverlay.js';
 
 const FROST_SESSION_KEY = 'christmas_frost_seen';
 
@@ -68,6 +69,7 @@ class ChristmasExperienceApp {
     // Net signed yaw tracker from initial TREE reference point for smooth automatic angle switch after N full turns
     this._startInFrost = this._shouldStartInFrost();
     this.frostController = null;
+    this._photoWebglFrameSkip = 0;
     this.treeNetYawRad = 0;
     this._lastTreeRotY = 0;
     this._wasInTreeState = !this._startInFrost;
@@ -176,6 +178,7 @@ class ChristmasExperienceApp {
               wipeDustCount: 0,
               burstShardCount: 0,
             },
+        cardOverlay: this.polaroidCardOverlay ? this.polaroidCardOverlay.getDebugInfo() : null,
       }),
       restartFrostForTest: () => {
         if (this.frostController) {
@@ -223,6 +226,7 @@ class ChristmasExperienceApp {
     this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
 
     this.sceneManager.onResize((w, h) => {
+      this._photoWebglFrameSkip = 0;
       this.postProcessing.resize(w, h);
       this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
       this.christmasTree.onResize();
@@ -296,6 +300,14 @@ class ChristmasExperienceApp {
 
   _initSystems() {
     this.storyOverlay = new StoryOverlay();
+    this.polaroidCardOverlay = new PolaroidCardOverlay({
+      onRequestClose: () => {
+        if (this.stateMachine.state === APP_STATES.PHOTO && !this.stateMachine.isTransitioning) {
+          this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion: this.reducedMotion });
+        }
+      },
+      getReducedMotion: () => this.reducedMotion,
+    });
     this.handSkeletonCanvas = new HandSkeletonCanvas(
       this.handCanvasEl,
       this.handGestureLabelEl
@@ -334,6 +346,7 @@ class ChristmasExperienceApp {
       },
       onDetectTouch: (isTouch) => {
         this.storyOverlay.setTouchMode(isTouch);
+        this.polaroidCardOverlay.setTouchMode(isTouch);
       },
       getReducedMotion: () => this.reducedMotion,
     });
@@ -360,7 +373,11 @@ class ChristmasExperienceApp {
           typeof options?.photoIndex === 'number' ? options.photoIndex : -1,
           this.sceneManager.camera
         );
+        this.polaroidCardOverlay.open(this.polaroidGallery.activeIndex);
       } else {
+        if (prevState === APP_STATES.PHOTO) {
+          this.polaroidCardOverlay.close();
+        }
         this.zoomTriggeredByHand = false;
       }
     });
@@ -689,8 +706,27 @@ class ChristmasExperienceApp {
       this.frostController.update(dt);
     }
 
+    // 5c. Interactive 3D Polaroid Greeting Card Overlay (live winter bokeh art, 3D tilt, shooting stars & golden dust)
+    if (this.polaroidCardOverlay) {
+      this.polaroidCardOverlay.update(dt);
+    }
+
     // 6. Selective Bloom (star & spiral ribbon only, strength 0.6, radius 0.5) + ACES Filmic (+ optional FrostPostPass)
-    this.postProcessing.render();
+    // Once central 3D Polaroid card has settled over the dark scrim, hold background WebGL cleanly so the 3D card
+    // tilt, live winter bokeh, 180-deg flip & shooting stars run at locked 60 FPS with zero GPU contention.
+    const cardSettled =
+      this.stateMachine.state === APP_STATES.PHOTO &&
+      !this.stateMachine.isTransitioning &&
+      this.polaroidCardOverlay &&
+      this.polaroidCardOverlay.isOpen;
+    if (!cardSettled) {
+      this._photoWebglFrameSkip = 0;
+      this.postProcessing.render();
+    } else if (this._photoWebglFrameSkip === 0) {
+      // Render one crisp settled frame right as transition finishes, then pause until closing PHOTO
+      this._photoWebglFrameSkip = 1;
+      this.postProcessing.render();
+    }
   }
 }
 

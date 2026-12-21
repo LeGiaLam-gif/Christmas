@@ -591,7 +591,7 @@ body {
 .frost-stage {
   position: fixed;
   inset: 0;
-  z-index: 4;
+  z-index: 8;
   width: 100%;
   height: 100dvh;
   overflow: hidden;
@@ -705,5 +705,665 @@ body {
     animation: none;
     opacity: 0.85;
     transform: none;
+  }
+}
+
+/* ==========================================================================
+   Layer 3.5: Interactive 3D Polaroid Greeting Card Overlay (PHOTO State)
+   ========================================================================== */
+@keyframes cardGoldRotate {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes cardAuraPulse {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes filigreeSparkle {
+  0%, 100% {
+    opacity: 0.58;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes musicBarBounce {
+  0%, 100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.photo-card-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.42s ease;
+}
+
+.photo-card-overlay.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+.photo-card-backdrop {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 48%, rgba(10, 16, 34, 0.62) 0%, rgba(4, 8, 20, 0.88) 100%);
+  cursor: pointer;
+}
+
+.card-sparkle-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100dvh;
+  pointer-events: none;
+}
+
+.card-stage-column {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  max-width: 100%;
+  transform: translateY(18px) scale(0.94);
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.photo-card-overlay.is-open .card-stage-column {
+  transform: translateY(0) scale(1);
+}
+
+.card-perspective {
+  perspective: 1400px;
+  -webkit-perspective: 1400px;
+  pointer-events: auto;
+}
+
+.card-tilt-shell {
+  width: min(86vw, 370px, calc(66dvh * 0.774));
+  aspect-ratio: 370 / 478;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.card-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+}
+
+.card-flipper.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 18px;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+}
+
+.card-face-back {
+  transform: rotateY(180deg);
+}
+
+/* Warm glowing outer halo & GPU-composited rotating metallic conic-gradient gold border */
+.card-gold-border {
+  position: absolute;
+  inset: -3.5px;
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 18px 34px rgba(2, 6, 16, 0.58);
+}
+
+.card-gold-border::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 170%;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    #7f5719 0deg,
+    #f6d67a 52deg,
+    #fff8d6 92deg,
+    #d69f38 140deg,
+    #6b4512 195deg,
+    #ffe694 252deg,
+    #fff9dd 290deg,
+    #c78d29 332deg,
+    #7f5719 360deg
+  );
+  will-change: transform;
+  animation: cardGoldRotate 6.8s linear infinite;
+  pointer-events: none;
+}
+
+.card-face::before {
+  content: '';
+  position: absolute;
+  inset: -42px;
+  border-radius: 52px;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 214, 118, 0.44) 0%,
+    rgba(242, 178, 76, 0.22) 44%,
+    rgba(242, 178, 76, 0) 72%
+  );
+  z-index: -1;
+  animation: cardAuraPulse 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.card-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: inset 0 0 0 1px rgba(255, 245, 210, 0.55);
+}
+
+/* Front Face: Artistic Cream-Ivory Polaroid Cardstock */
+.card-surface-front {
+  background: linear-gradient(160deg, #fbf7ef 0%, #f3eadb 56%, #e9dcc6 100%);
+  padding: 20px 20px 18px;
+}
+
+/* Back Face: Luxury Champagne-Parchment Holiday Stationery */
+.card-surface-back {
+  background: linear-gradient(158deg, #fcf8f0 0%, #f4ebd8 54%, #e9dac0 100%);
+  padding: 22px;
+}
+
+/* Dynamic foil glare tracking mouse tilt (GPU transform-only, zero repaint, zero mix-blend-mode stall) */
+.card-glare {
+  position: absolute;
+  top: -40%;
+  left: -40%;
+  width: 180%;
+  height: 180%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(255, 246, 214, 0.24) 0%,
+    rgba(255, 224, 150, 0.08) 28%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform;
+}
+
+/* 4 Ornate Sparkling SVG Corner Filigree Ornaments */
+.card-corner-svg {
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.92;
+}
+
+.card-corner-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.card-corner-svg .filigree-star {
+  animation: filigreeSparkle 2.4s ease-in-out infinite;
+}
+
+.card-corner-svg.corner-tl {
+  top: 6px;
+  left: 6px;
+}
+
+.card-corner-svg.corner-tr {
+  top: 6px;
+  right: 6px;
+  transform: scaleX(-1);
+}
+
+.card-corner-svg.corner-tr .filigree-star {
+  animation-delay: 0.6s;
+}
+
+.card-corner-svg.corner-bl {
+  bottom: 6px;
+  left: 6px;
+  transform: scaleY(-1);
+}
+
+.card-corner-svg.corner-bl .filigree-star {
+  animation-delay: 1.2s;
+}
+
+.card-corner-svg.corner-br {
+  bottom: 6px;
+  right: 6px;
+  transform: scale(-1, -1);
+}
+
+.card-corner-svg.corner-br .filigree-star {
+  animation-delay: 1.8s;
+}
+
+/* Polaroid Photo Window with Live 3D Winter Forest & Bokeh Art */
+.card-photo-window {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #140e24;
+  box-shadow:
+    inset 0 2px 10px rgba(8, 6, 18, 0.55),
+    0 0 0 1px rgba(176, 134, 58, 0.34),
+    0 4px 12px rgba(42, 30, 14, 0.14);
+}
+
+.card-art-canvas,
+.card-custom-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.card-photo-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 24px rgba(14, 8, 28, 0.45);
+}
+
+/* Polaroid Bottom Typography ("Golden Ribbons" • DEC 19) */
+.card-polaroid-footer {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding-top: 10px;
+  text-align: center;
+  z-index: 3;
+}
+
+.card-caption-title {
+  font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(1.5rem, 3.6vmin, 1.98rem);
+  line-height: 1.12;
+  letter-spacing: 0.02em;
+  color: #2c241d;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+.card-caption-date {
+  margin-top: 4px;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 500;
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em;
+  text-transform: uppercase;
+  color: #7b6647;
+}
+
+.card-flip-cue {
+  position: absolute;
+  bottom: 2px;
+  right: 26px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: rgba(124, 98, 56, 0.74);
+}
+
+/* Back Face Inner Calligraphy & Direct Wish Editor */
+.card-back-inner {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 18px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(188, 146, 68, 0.42);
+  box-shadow: inset 0 0 0 4px rgba(251, 246, 236, 0.8), inset 0 0 0 5px rgba(188, 146, 68, 0.22);
+}
+
+.card-back-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #9e7229;
+}
+
+.card-back-star {
+  font-size: 12px;
+  color: #c89336;
+}
+
+.card-back-kicker {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.28em;
+  text-indent: 0.28em;
+}
+
+.card-back-display {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px 4px 4px;
+}
+
+.card-back-wish-display {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(1.12rem, 2.55vmin, 1.38rem);
+  line-height: 1.56;
+  color: #2f251b;
+  white-space: pre-line;
+  word-break: break-word;
+  max-height: 225px;
+  overflow-y: auto;
+}
+
+.card-back-divider {
+  width: 58px;
+  height: 1px;
+  margin: 18px 0 14px;
+  background: linear-gradient(90deg, rgba(190, 146, 64, 0), rgba(190, 146, 64, 0.8), rgba(190, 146, 64, 0));
+}
+
+.card-back-sig-display {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(0.9rem, 2vmin, 1.05rem);
+  color: #7c5922;
+  letter-spacing: 0.02em;
+}
+
+.card-inline-edit-btn {
+  margin-top: 20px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 132, 54, 0.42);
+  background: rgba(255, 250, 240, 0.72);
+  color: #7d591f;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+}
+
+.card-inline-edit-btn:hover {
+  background: rgba(255, 244, 214, 0.96);
+  border-color: rgba(196, 146, 52, 0.8);
+  color: #4f350d;
+}
+
+/* Direct In-Place Wish & Signature Editor on Back Face */
+.card-back-editor {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding-top: 8px;
+  cursor: default;
+}
+
+.card-editor-label {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8c6a34;
+  text-align: left;
+}
+
+.card-wish-input,
+.card-sig-input {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid rgba(182, 140, 66, 0.46);
+  background: rgba(255, 253, 248, 0.86);
+  color: #2b2118;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-style: italic;
+  user-select: text;
+  -webkit-user-select: text;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card-wish-input {
+  padding: 10px 12px;
+  font-size: 1.08rem;
+  line-height: 1.44;
+  resize: none;
+  min-height: 122px;
+}
+
+.card-sig-input {
+  padding: 8px 12px;
+  font-size: 1.02rem;
+}
+
+.card-wish-input:focus,
+.card-sig-input:focus {
+  border-color: #c99231;
+  box-shadow: 0 0 0 3px rgba(226, 178, 84, 0.22);
+}
+
+.card-editor-actions {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-editor-reset {
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: #8b7048;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.card-editor-reset:hover {
+  color: #4f3714;
+}
+
+.card-editor-save {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(186, 134, 42, 0.65);
+  background: linear-gradient(135deg, #e5b75a 0%, #c88d2c 100%);
+  color: #fffdf6;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(186, 130, 36, 0.32);
+  transition: transform 0.18s ease, filter 0.18s ease;
+}
+
+.card-editor-save:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+/* Action Pill Bar & Hint Beneath the 3D Card */
+.card-action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.card-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 214, 138, 0.36);
+  background: rgba(12, 20, 38, 0.84);
+  color: #f9e8bf;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.card-pill-btn:hover {
+  background: rgba(24, 36, 62, 0.84);
+  border-color: rgba(255, 226, 152, 0.72);
+  color: #fffaf0;
+}
+
+.card-pill-btn.is-active,
+.card-music-btn.is-playing {
+  background: rgba(212, 156, 56, 0.26);
+  border-color: rgba(255, 224, 138, 0.82);
+  color: #fff6dc;
+  box-shadow: 0 0 18px rgba(248, 198, 88, 0.32);
+}
+
+.music-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+
+.music-bars i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.45);
+  transform-origin: bottom center;
+}
+
+.card-music-btn.is-playing .music-bars i {
+  animation: musicBarBounce 0.9s ease-in-out infinite;
+}
+
+.card-music-btn.is-playing .music-bars i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.card-music-btn.is-playing .music-bars i:nth-child(3) {
+  animation-delay: 0.42s;
+}
+
+.card-overlay-hint {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12px;
+  font-weight: 300;
+  letter-spacing: 0.06em;
+  color: rgba(248, 236, 206, 0.68);
+  text-align: center;
+  text-shadow: 0 2px 10px rgba(4, 8, 18, 0.92);
+  pointer-events: none;
+}
+
+@media (max-width: 520px) {
+  .card-surface-front {
+    padding: 15px 15px 14px;
+  }
+
+  .card-surface-back {
+    padding: 15px;
+  }
+
+  .card-corner-svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .card-pill-btn {
+    padding: 6px 11px;
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-gold-border::after,
+  .card-face::before,
+  .card-corner-svg .filigree-star,
+  .card-music-btn.is-playing .music-bars i {
+    animation: none;
+  }
+
+  .card-flipper {
+    transition: transform 0.35s ease;
   }
 }

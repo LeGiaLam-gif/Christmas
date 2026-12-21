@@ -94,6 +94,23 @@ export const PHOTO_ITEMS = [
   { url: '/public/photos/10.jpg', caption: 'Christmas Eve Wish', theme: 'tree', date: 'Dec 25' },
 ];
 
+/**
+ * Cấu hình tấm thiệp Polaroid 3D trung tâm ở trạng thái PHOTO (lật 180°, nhạc hộp Silent Night, nhập lời chúc).
+ */
+export const CARD_CONFIG = {
+  // Chỉ số thẻ mặc định khi mở bằng phím 3 (6 = "Golden Ribbons" • DEC 19)
+  defaultPhotoIndex: 6,
+  // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
+  useLiveWinterArt: true,
+  // Tự động phát bản nhạc hộp Silent Night (Web Audio API) khi mở thiệp
+  autoPlayMusicBox: true,
+  // Lời chúc Giáng Sinh trữ tình mặc định trên mặt sau tấm thiệp
+  defaultWish:
+    'Giữa đêm đông lặng lẽ ánh sao và tuyết rơi khe khẽ,\nchúc bạn một mùa Giáng Sinh thật ấm áp, an yên\nvà luôn giữ trọn những khoảnh khắc lấp lánh bên người thương.',
+  // Chữ ký mặc định ở cuối mặt sau tấm thiệp
+  defaultSignature: '— Gửi đến bạn một mùa đông thật dịu dàng',
+};
+
 export const COLORS = {
   // Nền xanh sâu màn chính TREE (gradient 3 điểm tâm sau cây -> giữa -> 4 góc, không dùng đen)
   bgNightCenter: 0x1b4452,
