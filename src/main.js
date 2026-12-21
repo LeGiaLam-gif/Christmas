@@ -3,6 +3,7 @@ import {
   APP_STATES,
   GESTURES,
   HAND_CONFIG,
+  PHOTO_ITEMS,
   TREE_CONFIG,
   frost,
   light,
@@ -42,6 +43,12 @@ class ChristmasExperienceApp {
     this.btnSnowWebcam = document.getElementById('btn-snow-webcam');
     this.treeClickHintEl = document.getElementById('tree-click-hint');
     this.continueSnowBtnEl = document.getElementById('btn-continue-snow');
+
+    this.globalNav3dEl = document.getElementById('global-nav-3d');
+    this.btnNavPrev = document.getElementById('btn-nav-prev');
+    this.btnNavNext = document.getElementById('btn-nav-next');
+    this.navPrevLabelEl = document.getElementById('nav-prev-label');
+    this.navNextLabelEl = document.getElementById('nav-next-label');
 
     this.clock = new THREE.Clock();
     this.elapsedTime = 0;
@@ -301,6 +308,9 @@ class ChristmasExperienceApp {
           this.stateMachine.setState(APP_STATES.EXPLODE, { reducedMotion: this.reducedMotion });
         }
       },
+      onFrontImageChange: (idx, dataUrl) => {
+        this.polaroidGallery.setCardCustomFrontImage(idx, dataUrl);
+      },
       getReducedMotion: () => this.reducedMotion,
     });
     this.handSkeletonCanvas = new HandSkeletonCanvas(
@@ -365,19 +375,146 @@ class ChristmasExperienceApp {
           typeof options?.photoIndex === 'number' ? options.photoIndex : -1,
           this.sceneManager.camera
         );
-        this.polaroidCardOverlay.open(this.polaroidGallery.activeIndex);
+        const screenOrigin = this.polaroidGallery.getCardScreenPosition(
+          this.polaroidGallery.activeIndex,
+          this.sceneManager.camera
+        );
+        this.polaroidCardOverlay.open(this.polaroidGallery.activeIndex, screenOrigin);
       } else {
         if (prevState === APP_STATES.PHOTO) {
           this.polaroidCardOverlay.close();
         }
         this.zoomTriggeredByHand = false;
       }
+
+      this._syncGlobalNav3d();
     });
 
     this.handSkeletonCanvas.draw(null, GESTURES.NONE, false);
 
     if (this._startInFrost) {
       this._startFrostOpening();
+    }
+    this._syncGlobalNav3d();
+  }
+
+  _enterFrostFromNav() {
+    if (this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.state === APP_STATES.PHOTO) {
+      this.polaroidCardOverlay.close();
+    }
+    this.stateMachine.state = APP_STATES.FROST;
+    this.stateMachine.previousState = APP_STATES.FROST;
+    this._wasInTreeState = false;
+    this._startFrostOpening();
+    this._syncGlobalNav3d();
+  }
+
+  _handleGlobalNavPrev() {
+    if (this.stateMachine.isTransitioning) return;
+    const state = this.stateMachine.state;
+    const opts = { reducedMotion: this.reducedMotion };
+
+    if (state === APP_STATES.TREE) {
+      this._enterFrostFromNav();
+    } else if (state === APP_STATES.EXPLODE) {
+      this.replayFromBeginning();
+    } else if (state === APP_STATES.PHOTO) {
+      const idx = this.polaroidGallery.activeIndex;
+      if (idx > 0) {
+        this.polaroidGallery.setActiveIndex(idx - 1, this.sceneManager.camera);
+        this.polaroidCardOverlay.open(idx - 1, {
+          x: window.innerWidth * 0.22,
+          y: window.innerHeight * 0.5,
+        });
+        this._syncGlobalNav3d();
+      } else {
+        this.stateMachine.setState(APP_STATES.EXPLODE, opts);
+      }
+    } else if (state === APP_STATES.SNOW) {
+      this.stateMachine.setState(APP_STATES.EXPLODE, opts);
+    }
+  }
+
+  _handleGlobalNavNext() {
+    if (this.stateMachine.isTransitioning) return;
+    const state = this.stateMachine.state;
+    const opts = { reducedMotion: this.reducedMotion };
+
+    if (state === APP_STATES.FROST) {
+      if (this.frostController) {
+        this.frostController.skip();
+      } else {
+        this._onFrostComplete();
+      }
+    } else if (state === APP_STATES.TREE) {
+      this.unwrapTreeFromMain();
+    } else if (state === APP_STATES.EXPLODE) {
+      if (this.stateMachine.viewedCount >= 1) {
+        this.enterSnowScene();
+      } else {
+        this.stateMachine.setState(APP_STATES.PHOTO, { photoIndex: 0, ...opts });
+      }
+    } else if (state === APP_STATES.PHOTO) {
+      const idx = this.polaroidGallery.activeIndex;
+      if (idx >= 0 && idx < PHOTO_ITEMS.length - 1) {
+        this.polaroidGallery.setActiveIndex(idx + 1, this.sceneManager.camera);
+        this.stateMachine.viewedCount += 1;
+        this.polaroidCardOverlay.open(idx + 1, {
+          x: window.innerWidth * 0.78,
+          y: window.innerHeight * 0.5,
+        });
+        this._syncGlobalNav3d();
+      } else {
+        this.enterSnowScene();
+      }
+    } else if (state === APP_STATES.SNOW) {
+      this.replayFromBeginning();
+    }
+  }
+
+  _syncGlobalNav3d() {
+    if (!this.globalNav3dEl || !this.btnNavPrev || !this.btnNavNext) return;
+    const state = this.stateMachine.state;
+    const locked = this.stateMachine.isTransitioning;
+    const idx = this.polaroidGallery ? this.polaroidGallery.activeIndex : -1;
+    const sig = `${state}|${locked}|${idx}`;
+    if (sig === this._lastNavSig) return;
+    this._lastNavSig = sig;
+
+    this.globalNav3dEl.classList.toggle('is-frost-mode', state === APP_STATES.FROST);
+    this.globalNav3dEl.classList.toggle('is-snow-mode', state === APP_STATES.SNOW);
+
+    this.btnNavPrev.disabled = locked;
+    this.btnNavNext.disabled = locked;
+
+    if (state === APP_STATES.FROST) {
+      this.btnNavPrev.hidden = true;
+      this.btnNavNext.hidden = false;
+      if (this.navNextLabelEl) this.navNextLabelEl.textContent = 'Tiếp tục';
+    } else if (state === APP_STATES.TREE) {
+      this.btnNavPrev.hidden = false;
+      this.btnNavNext.hidden = false;
+      if (this.navPrevLabelEl) this.navPrevLabelEl.textContent = 'Quay lại';
+      if (this.navNextLabelEl) this.navNextLabelEl.textContent = 'Tiếp tục';
+    } else if (state === APP_STATES.EXPLODE) {
+      this.btnNavPrev.hidden = false;
+      this.btnNavNext.hidden = false;
+      if (this.navPrevLabelEl) this.navPrevLabelEl.textContent = 'Quay lại';
+      if (this.navNextLabelEl) this.navNextLabelEl.textContent = 'Tiếp tục';
+    } else if (state === APP_STATES.PHOTO) {
+      const idx = this.polaroidGallery.activeIndex;
+      this.btnNavPrev.hidden = false;
+      this.btnNavNext.hidden = false;
+      if (this.navPrevLabelEl) this.navPrevLabelEl.textContent = idx > 0 ? 'Thẻ trước' : 'Quay lại';
+      if (this.navNextLabelEl) {
+        this.navNextLabelEl.textContent = idx < PHOTO_ITEMS.length - 1 ? 'Thẻ tiếp' : 'Tiếp tục';
+      }
+    } else if (state === APP_STATES.SNOW) {
+      this.btnNavPrev.hidden = false;
+      this.btnNavNext.hidden = false;
+      if (this.navPrevLabelEl) this.navPrevLabelEl.textContent = 'Quay lại';
+      if (this.navNextLabelEl) this.navNextLabelEl.textContent = 'Xem lại';
     }
   }
 
@@ -451,6 +588,20 @@ class ChristmasExperienceApp {
       this.continueSnowBtnEl.addEventListener('click', () => {
         if (!this.stateMachine.canContinueToSnow) return;
         this.enterSnowScene();
+      });
+    }
+
+    if (this.btnNavPrev) {
+      this.btnNavPrev.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._handleGlobalNavPrev();
+      });
+    }
+
+    if (this.btnNavNext) {
+      this.btnNavNext.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._handleGlobalNavNext();
       });
     }
   }
@@ -690,8 +841,9 @@ class ChristmasExperienceApp {
       this.reducedMotion
     );
 
-    // 5. Story-Flow HUD Overlay (TREE hint, EXPLODE continue button, PHOTO close hint, SNOW quote + ↺ controls)
+    // 5. Story-Flow HUD Overlay (TREE hint, EXPLODE continue button, SNOW quote + ↺ controls) & 3D Page Nav
     this.storyOverlay.update(this.stateMachine);
+    this._syncGlobalNav3d();
 
     // 5b. Opening FROST Controller (updates wipe/melt/shatter/auto-clear/clean-pause timeline)
     if (this.frostController) {

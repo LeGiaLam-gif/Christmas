@@ -11,6 +11,8 @@ import { getTieredConeRadius } from './ChristmasTree.js';
 const FRAME_WIDTH = 1.1;
 const FRAME_HEIGHT = 1.35;
 
+const FRONT_IMG_STORAGE_PREFIX = 'christmas_card_front_img_v1_';
+
 function createPlaceholderTexture() {
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -161,7 +163,12 @@ export class PolaroidGallery {
         transparent: true,
         opacity: 1.0,
       });
-      this._tryLoadPhoto(item.url, photoMat);
+      let savedFrontUrl = '';
+      try {
+        const cardId = item.number || String(index + 1).padStart(2, '0');
+        savedFrontUrl = window.localStorage.getItem(`${FRONT_IMG_STORAGE_PREFIX}${cardId}`) || '';
+      } catch {}
+      this._tryLoadPhoto(savedFrontUrl || item.url, photoMat);
 
       const photoMesh = new THREE.Mesh(photoGeo, photoMat);
       photoMesh.position.set(0, 0.12, 0.006);
@@ -215,6 +222,8 @@ export class PolaroidGallery {
       this.cards.push({
         group: cardGroup,
         index,
+        photoMat,
+        defaultUrl: item.url,
         treePos,
         treeQuat: new THREE.Quaternion().setFromEuler(treeRot),
         scatterPos,
@@ -227,6 +236,32 @@ export class PolaroidGallery {
 
   getInteractiveMeshes() {
     return this.interactiveMeshes;
+  }
+
+  /**
+   * Projects the clicked Polaroid's live 3D world position to viewport pixel coordinates
+   * so PolaroidCardOverlay smoothly flies out from that exact card over ~1.0 second.
+   */
+  getCardScreenPosition(index, camera) {
+    const card = this.cards[index];
+    if (!card || !camera || !card.group.visible) return null;
+    this.group.updateWorldMatrix(true, false);
+    card.group.getWorldPosition(this._tempVec);
+    this._tempVec.project(camera);
+    if (this._tempVec.z < -1 || this._tempVec.z > 1) return null;
+    return {
+      x: (this._tempVec.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-this._tempVec.y * 0.5 + 0.5) * window.innerHeight,
+    };
+  }
+
+  /**
+   * Updates a floating 3D Polaroid's front photo texture when uploaded via the hidden card uploader.
+   */
+  setCardCustomFrontImage(index, dataUrl) {
+    const card = this.cards[index];
+    if (!card || !card.photoMat) return;
+    this._tryLoadPhoto(dataUrl || card.defaultUrl, card.photoMat);
   }
 
   selectClosestToCenter(camera) {

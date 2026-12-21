@@ -2,6 +2,8 @@ import { CARD_CONFIG, PHOTO_ITEMS } from '../config.js';
 
 const STORAGE_WISH_PREFIX = 'christmas_card_wish_v2_';
 const STORAGE_SIG_PREFIX = 'christmas_card_sig_v2_';
+const STORAGE_FRONT_IMG_PREFIX = 'christmas_card_front_img_v1_';
+const STORAGE_BACK_IMG_PREFIX = 'christmas_card_back_img_v1_';
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -67,15 +69,21 @@ function createBokehSprite(hasInnerRing) {
  * - Fullscreen shooting stars & golden stardust burst on click/flip/save.
  */
 export class PolaroidCardOverlay {
-  constructor({ onRequestClose, getReducedMotion }) {
+  constructor({ onRequestClose, onFrontImageChange, getReducedMotion }) {
     this.onRequestClose = onRequestClose || null;
+    this.onFrontImageChange = onFrontImageChange || null;
     this.getReducedMotion = getReducedMotion || (() => false);
 
     this.isOpen = false;
     this.isFlipped = false;
     this.isEditing = false;
+    this.isSecretModalOpen = false;
     this.activeIndex = CARD_CONFIG.defaultPhotoIndex ?? 0;
     this.activeItem = PHOTO_ITEMS[this.activeIndex] || PHOTO_ITEMS[0];
+    this._hasCustomFrontImg = false;
+    this._hasCustomBackImg = false;
+    this._secretTapCount = 0;
+    this._secretTapTimer = 0;
 
     // 3D tilt damping state
     this._targetTiltX = 0;
@@ -154,6 +162,7 @@ export class PolaroidCardOverlay {
   _bindDom() {
     this.overlayEl = document.getElementById('photo-card-overlay');
     this.backdropEl = document.getElementById('photo-card-backdrop');
+    this.stageColumnEl = this.overlayEl ? this.overlayEl.querySelector('.card-stage-column') : null;
     this.sparkleCanvas = document.getElementById('card-sparkle-canvas');
     this.sparkleCtx = this.sparkleCanvas ? this.sparkleCanvas.getContext('2d') : null;
 
@@ -168,6 +177,9 @@ export class PolaroidCardOverlay {
     this.captionEl = document.getElementById('card-caption-title');
     this.dateEl = document.getElementById('card-caption-date');
 
+    this.backCustomPhotoImg = document.getElementById('card-back-custom-photo');
+    this.backPhotoScrimEl = document.getElementById('card-back-photo-scrim');
+    this.backHeaderEl = this.overlayEl ? this.overlayEl.querySelector('.card-back-header') : null;
     this.backKickerEl = document.getElementById('card-back-kicker');
     this.backTitleEl = document.getElementById('card-back-title');
     this.backDisplayEl = document.getElementById('card-back-display');
@@ -181,6 +193,19 @@ export class PolaroidCardOverlay {
     this.btnSaveWish = document.getElementById('btn-card-save-wish');
     this.btnResetWish = document.getElementById('btn-card-reset-wish');
     this.btnInlineEdit = document.getElementById('btn-card-inline-edit');
+
+    // Hidden image uploader DOM (Shift + U or triple-click header/date)
+    this.secretModalEl = document.getElementById('card-secret-upload-modal');
+    this.secretTitleEl = document.getElementById('card-secret-title');
+    this.btnCloseSecret = document.getElementById('btn-close-secret-upload');
+    this.btnPickFrontImg = document.getElementById('btn-pick-front-img');
+    this.btnClearFrontImg = document.getElementById('btn-clear-front-img');
+    this.frontUploadInput = document.getElementById('card-upload-front-input');
+    this.frontPreviewImg = document.getElementById('card-secret-front-preview');
+    this.btnPickBackImg = document.getElementById('btn-pick-back-img');
+    this.btnClearBackImg = document.getElementById('btn-clear-back-img');
+    this.backUploadInput = document.getElementById('card-upload-back-input');
+    this.backPreviewImg = document.getElementById('card-secret-back-preview');
   }
 
   _populateCornerFiligree() {
@@ -283,14 +308,68 @@ export class PolaroidCardOverlay {
 
     if (this.flipperEl) {
       this.flipperEl.addEventListener('click', (e) => {
-        if (!this.isOpen) return;
-        // Clicking inside interactive editor fields/buttons must NOT flip the card
-        if (e.target.closest('textarea, input, button, .card-back-editor')) {
+        if (!this.isOpen || this.isSecretModalOpen) return;
+        // Clicking inside interactive editor fields/buttons or secret triple-click triggers must NOT flip unexpectedly
+        if (e.target.closest('textarea, input, button, .card-back-editor, .card-caption-date, .card-back-header')) {
           return;
         }
         e.stopPropagation();
         this.toggleFlip(e.clientX, e.clientY);
       });
+    }
+
+    // Secret triple-click triggers on front date label & back header to open hidden front/back image uploader
+    const bindSecretTrigger = (el) => {
+      if (!el) return;
+      el.addEventListener('click', (e) => {
+        if (!this.isOpen) return;
+        e.stopPropagation();
+        this._secretTapCount += 1;
+        if (this._secretTapTimer) clearTimeout(this._secretTapTimer);
+        if (this._secretTapCount >= 3) {
+          this._secretTapCount = 0;
+          this.openSecretUpload();
+        } else {
+          this._secretTapTimer = window.setTimeout(() => {
+            this._secretTapCount = 0;
+          }, 850);
+        }
+      });
+    };
+    bindSecretTrigger(this.dateEl);
+    bindSecretTrigger(this.backHeaderEl);
+
+    if (this.secretModalEl) {
+      this.secretModalEl.addEventListener('click', (e) => {
+        if (e.target === this.secretModalEl) {
+          this.closeSecretUpload();
+        }
+      });
+    }
+    if (this.btnCloseSecret) {
+      this.btnCloseSecret.addEventListener('click', () => this.closeSecretUpload());
+    }
+    if (this.btnPickFrontImg && this.frontUploadInput) {
+      this.btnPickFrontImg.addEventListener('click', () => this.frontUploadInput.click());
+      this.frontUploadInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) this._handleUploadFile(file, 'front');
+        e.target.value = '';
+      });
+    }
+    if (this.btnClearFrontImg) {
+      this.btnClearFrontImg.addEventListener('click', () => this._clearCustomImage('front'));
+    }
+    if (this.btnPickBackImg && this.backUploadInput) {
+      this.btnPickBackImg.addEventListener('click', () => this.backUploadInput.click());
+      this.backUploadInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) this._handleUploadFile(file, 'back');
+        e.target.value = '';
+      });
+    }
+    if (this.btnClearBackImg) {
+      this.btnClearBackImg.addEventListener('click', () => this._clearCustomImage('back'));
     }
 
     if (this.backDisplayEl) {
@@ -353,7 +432,22 @@ export class PolaroidCardOverlay {
     const inInput =
       e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT');
 
+    // Hidden shortcut: Shift + U opens/closes the secret front/back photo uploader
+    if (!inInput && e.shiftKey && (e.key === 'U' || e.key === 'u')) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (this.isSecretModalOpen) this.closeSecretUpload();
+      else this.openSecretUpload();
+      return;
+    }
+
     if (e.key === 'Escape') {
+      if (this.isSecretModalOpen) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.closeSecretUpload();
+        return;
+      }
       if (inInput || this.isEditing) {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -365,7 +459,7 @@ export class PolaroidCardOverlay {
   }
 
   _handlePointerMove(e) {
-    if (!this.isOpen || this.getReducedMotion() || this.isEditing) {
+    if (!this.isOpen || this.getReducedMotion() || this.isEditing || this.isSecretModalOpen) {
       this._targetTiltX = 0;
       this._targetTiltY = 0;
       return;
@@ -478,10 +572,130 @@ export class PolaroidCardOverlay {
     }
   }
 
+  _applyCustomImages(index) {
+    const id = this._getCardStorageId(index);
+    const frontData = this._loadStorage(`${STORAGE_FRONT_IMG_PREFIX}${id}`, '');
+    const backData = this._loadStorage(`${STORAGE_BACK_IMG_PREFIX}${id}`, '');
+
+    this._hasCustomFrontImg = Boolean(frontData);
+    this._hasCustomBackImg = Boolean(backData);
+
+    // Front photo: show uploaded custom photo if present, otherwise live 3D winter forest + bokeh canvas
+    if (this.customPhotoImg) {
+      const showCustomFront = this._hasCustomFrontImg || (!CARD_CONFIG.useLiveWinterArt && Boolean(this.activeItem?.url));
+      this.customPhotoImg.hidden = !showCustomFront;
+      if (showCustomFront) {
+        this.customPhotoImg.src = frontData || this.activeItem.url;
+        this.customPhotoImg.alt = this.activeItem?.caption || 'Christmas Card Front';
+      } else {
+        this.customPhotoImg.removeAttribute('src');
+      }
+    }
+    if (this.artCanvas) {
+      this.artCanvas.hidden = this._hasCustomFrontImg;
+    }
+
+    // Back photo: full-bleed background behind golden-red Belinda text with subtle dark velvet readability scrim
+    if (this.backCustomPhotoImg) {
+      this.backCustomPhotoImg.hidden = !this._hasCustomBackImg;
+      if (this._hasCustomBackImg) {
+        this.backCustomPhotoImg.src = backData;
+        this.backCustomPhotoImg.alt = 'Christmas Card Back';
+      } else {
+        this.backCustomPhotoImg.removeAttribute('src');
+      }
+    }
+    if (this.backPhotoScrimEl) {
+      this.backPhotoScrimEl.hidden = !this._hasCustomBackImg;
+    }
+
+    // Sync hidden modal previews if open
+    if (this.frontPreviewImg) {
+      this.frontPreviewImg.hidden = !this._hasCustomFrontImg;
+      if (this._hasCustomFrontImg) this.frontPreviewImg.src = frontData;
+    }
+    if (this.backPreviewImg) {
+      this.backPreviewImg.hidden = !this._hasCustomBackImg;
+      if (this._hasCustomBackImg) this.backPreviewImg.src = backData;
+    }
+  }
+
+  openSecretUpload() {
+    if (!this.isOpen || !this.secretModalEl) return;
+    this.isSecretModalOpen = true;
+    const num = this.activeItem?.number || String(this.activeIndex + 1).padStart(2, '0');
+    if (this.secretTitleEl) {
+      this.secretTitleEl.textContent = `Ảnh mặt trước & sau — Thẻ ${num}`;
+    }
+    this._applyCustomImages(this.activeIndex);
+    this.secretModalEl.hidden = false;
+  }
+
+  closeSecretUpload() {
+    this.isSecretModalOpen = false;
+    if (this.secretModalEl) {
+      this.secretModalEl.hidden = true;
+    }
+  }
+
+  _compressImageFile(file, maxSide = 1024) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = reject;
+        img.onload = () => {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height, 1));
+          const cw = Math.max(1, Math.round(img.width * scale));
+          const ch = Math.max(1, Math.round(img.height * scale));
+          const c = document.createElement('canvas');
+          c.width = cw;
+          c.height = ch;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, cw, ch);
+          const dataUrl = c.toDataURL('image/jpeg', 0.86);
+          c.width = 0;
+          c.height = 0;
+          resolve(dataUrl);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async _handleUploadFile(file, side) {
+    try {
+      const dataUrl = await this._compressImageFile(file, 1024);
+      const id = this._getCardStorageId(this.activeIndex);
+      const key = side === 'front' ? `${STORAGE_FRONT_IMG_PREFIX}${id}` : `${STORAGE_BACK_IMG_PREFIX}${id}`;
+      this._saveStorage(key, dataUrl);
+      this._applyCustomImages(this.activeIndex);
+      if (side === 'front' && this.onFrontImageChange) {
+        this.onFrontImageChange(this.activeIndex, dataUrl);
+      }
+      this.triggerCelestialBurst(window.innerWidth * 0.5, window.innerHeight * 0.5);
+    } catch {
+      // Ignore invalid or unreadable image files safely
+    }
+  }
+
+  _clearCustomImage(side) {
+    const id = this._getCardStorageId(this.activeIndex);
+    const key = side === 'front' ? `${STORAGE_FRONT_IMG_PREFIX}${id}` : `${STORAGE_BACK_IMG_PREFIX}${id}`;
+    this._saveStorage(key, '');
+    this._applyCustomImages(this.activeIndex);
+    if (side === 'front' && this.onFrontImageChange) {
+      this.onFrontImageChange(this.activeIndex, '');
+    }
+  }
+
   /**
-   * Opens the 3D central Polaroid card synchronized to `photoIndex` in PHOTO_ITEMS.
+   * Opens the 3D central Polaroid card synchronized to `photoIndex` in PHOTO_ITEMS,
+   * gliding smoothly from `originPoint` (clicked 3D Polaroid screen position) to center over ~1.0s.
    */
-  open(photoIndex = CARD_CONFIG.defaultPhotoIndex) {
+  open(photoIndex = CARD_CONFIG.defaultPhotoIndex, originPoint = null) {
     const idx =
       typeof photoIndex === 'number' && photoIndex >= 0 && photoIndex < PHOTO_ITEMS.length
         ? photoIndex
@@ -498,21 +712,20 @@ export class PolaroidCardOverlay {
     }
 
     this._loadCardContent(idx);
+    this._applyCustomImages(idx);
 
-    // Use the live 3D twilight forest + moving golden bokeh painting by default;
-    // optionally layer custom image if user switches CARD_CONFIG.useLiveWinterArt = false
-    if (this.customPhotoImg) {
-      const showImg = !CARD_CONFIG.useLiveWinterArt && Boolean(this.activeItem.url);
-      this.customPhotoImg.hidden = !showImg;
-      if (showImg) {
-        this.customPhotoImg.src = this.activeItem.url;
-        this.customPhotoImg.alt = this.activeItem.caption || 'Christmas Memory';
-      }
-    }
+    // Position the smooth 1.0s fly-out origin directly at the clicked Polaroid's 3D screen position
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const ox = originPoint && typeof originPoint.x === 'number' ? originPoint.x : vw * 0.5;
+    const oy = originPoint && typeof originPoint.y === 'number' ? originPoint.y : vh * 0.62;
+    const dx = clamp(ox - vw * 0.5, -vw * 0.44, vw * 0.44);
+    const dy = clamp(oy - vh * 0.5, -vh * 0.42, vh * 0.42);
 
     this.isOpen = true;
     this.isFlipped = false;
     this.setEditing(false);
+    this.closeSecretUpload();
     this._tiltX = 0;
     this._tiltY = 0;
     this._targetTiltX = 0;
@@ -521,25 +734,32 @@ export class PolaroidCardOverlay {
     if (this.flipperEl) {
       this.flipperEl.classList.remove('is-flipped');
     }
-    if (this.overlayEl) {
+    if (this.overlayEl && this.stageColumnEl) {
       this.overlayEl.hidden = false;
       this.overlayEl.setAttribute('aria-hidden', 'false');
-      // Force layout before adding .is-open so CSS spring reveal plays cleanly
-      void this.overlayEl.offsetWidth;
+      this.overlayEl.classList.remove('is-open');
+      this.stageColumnEl.classList.add('is-instant');
+      this.stageColumnEl.style.setProperty('--fly-from-x', `${dx.toFixed(1)}px`);
+      this.stageColumnEl.style.setProperty('--fly-from-y', `${dy.toFixed(1)}px`);
+      // Force layout at origin point before gliding smoothly over 1.0s into center stage
+      void this.stageColumnEl.offsetWidth;
+      this.stageColumnEl.classList.remove('is-instant');
       this.overlayEl.classList.add('is-open');
     }
 
     this._resizeCanvases();
-    this.triggerCelestialBurst(window.innerWidth * 0.5, window.innerHeight * 0.48);
+    this.triggerCelestialBurst(ox, oy);
 
-    // Draw initial front winter artwork frame immediately
-    this._renderWinterArt(0);
+    if (!this._hasCustomFrontImg) {
+      this._renderWinterArt(0);
+    }
   }
 
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.setEditing(false);
+    this.closeSecretUpload();
 
     if (this.overlayEl) {
       this.overlayEl.classList.remove('is-open');
@@ -548,7 +768,7 @@ export class PolaroidCardOverlay {
         if (!this.isOpen && this.overlayEl) {
           this.overlayEl.hidden = true;
         }
-      }, 980);
+      }, 920);
     }
   }
 
@@ -656,8 +876,8 @@ export class PolaroidCardOverlay {
 
     if (this.isOpen) {
       this._updateTilt(dt);
-      // Skip redrawing hidden front winter art canvas while flipped to back face
-      if (!this.isFlipped) {
+      // Skip redrawing hidden front winter art canvas while flipped or showing custom uploaded front image
+      if (!this.isFlipped && !this._hasCustomFrontImg) {
         this._renderWinterArt(dt);
       }
     }
@@ -1025,6 +1245,10 @@ export class PolaroidCardOverlay {
       isOpen: this.isOpen,
       isFlipped: this.isFlipped,
       isEditing: this.isEditing,
+      isSecretModalOpen: this.isSecretModalOpen,
+      activeIndex: this.activeIndex,
+      hasCustomFrontImg: this._hasCustomFrontImg,
+      hasCustomBackImg: this._hasCustomBackImg,
       caption: this.activeItem?.caption || '',
       date: this.activeItem?.date || '',
       wish: this._wishText,

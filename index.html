@@ -7,9 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,400;1,500&family=Montserrat:wght@300;400;500&family=Playfair+Display:wght@500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,400;1,500&family=Great+Vibes&family=Montserrat:wght@300;400;500;600&family=Playfair+Display:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
+  <link href="https://fonts.cdnfonts.com/css/belinda" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <!-- Importmap allows running directly with `npm start` or Vite -->
   <script type="importmap">
@@ -128,6 +129,8 @@
             <div class="card-face card-face-back">
               <div class="card-gold-border" aria-hidden="true"></div>
               <div class="card-surface card-surface-back">
+                <img id="card-back-custom-photo" class="card-back-custom-photo" alt="" hidden />
+                <div id="card-back-photo-scrim" class="card-back-photo-scrim" hidden aria-hidden="true"></div>
                 <span class="card-corner-svg corner-tl" aria-hidden="true"></span>
                 <span class="card-corner-svg corner-tr" aria-hidden="true"></span>
                 <span class="card-corner-svg corner-bl" aria-hidden="true"></span>
@@ -182,6 +185,40 @@
         </div>
       </div>
     </div>
+
+    <!-- Hidden Image Upload Panel (Shift + U or triple-click on card header/date) -->
+    <div id="card-secret-upload-modal" class="card-secret-modal" hidden role="dialog" aria-modal="true" aria-label="Tải ảnh mặt trước và mặt sau thiệp">
+      <div class="card-secret-panel">
+        <div class="card-secret-head">
+          <h3 id="card-secret-title" class="card-secret-title">Ảnh thiệp 01</h3>
+          <button type="button" id="btn-close-secret-upload" class="card-secret-close" aria-label="Đóng">✕</button>
+        </div>
+
+        <div class="card-secret-slot">
+          <div class="card-secret-slot-info">
+            <span class="card-secret-label">Ảnh mặt trước</span>
+            <div class="card-secret-btns">
+              <button type="button" id="btn-pick-front-img" class="card-secret-btn primary">Chọn ảnh trước</button>
+              <button type="button" id="btn-clear-front-img" class="card-secret-btn">Mặc định</button>
+            </div>
+          </div>
+          <img id="card-secret-front-preview" class="card-secret-thumb" alt="" hidden />
+          <input type="file" id="card-upload-front-input" accept="image/*" hidden />
+        </div>
+
+        <div class="card-secret-slot">
+          <div class="card-secret-slot-info">
+            <span class="card-secret-label">Ảnh mặt sau</span>
+            <div class="card-secret-btns">
+              <button type="button" id="btn-pick-back-img" class="card-secret-btn primary">Chọn ảnh sau</button>
+              <button type="button" id="btn-clear-back-img" class="card-secret-btn">Xóa ảnh</button>
+            </div>
+          </div>
+          <img id="card-secret-back-preview" class="card-secret-thumb" alt="" hidden />
+          <input type="file" id="card-upload-back-input" accept="image/*" hidden />
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Layer 4: Opening FROST Window Stage (removed/hidden once FROST ends) -->
@@ -196,6 +233,18 @@
     </div>
     <button type="button" class="frost-skip-btn" id="btn-frost-skip" aria-label="Skip frost intro">Skip</button>
   </div>
+
+  <!-- Layer 5: Prominent 3D Navigation Buttons (Back / Continue across ALL pages) -->
+  <nav id="global-nav-3d" class="global-nav-3d" aria-label="Điều hướng giữa các trang">
+    <button type="button" id="btn-nav-prev" class="nav-3d-btn nav-3d-prev" aria-label="Quay lại">
+      <span class="nav-3d-icon" aria-hidden="true">◀</span>
+      <span id="nav-prev-label" class="nav-3d-label">Quay lại</span>
+    </button>
+    <button type="button" id="btn-nav-next" class="nav-3d-btn nav-3d-next" aria-label="Tiếp tục">
+      <span id="nav-next-label" class="nav-3d-label">Tiếp tục</span>
+      <span class="nav-3d-icon" aria-hidden="true">▶</span>
+    </button>
+  </nav>
 
   <script type="module" src="./src/main.js"></script>
 </body>

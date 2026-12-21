@@ -732,7 +732,7 @@ body {
   padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.95s ease-out, visibility 0.95s ease;
+  transition: opacity 0.85s ease-out, visibility 0.85s ease;
 }
 
 .photo-card-overlay.is-open {
@@ -757,6 +757,7 @@ body {
   pointer-events: none;
 }
 
+/* Smooth 1.0s fly-out from the exact clicked Polaroid screen position into center stage */
 .card-stage-column {
   position: relative;
   z-index: 5;
@@ -765,13 +766,21 @@ body {
   align-items: center;
   gap: 16px;
   max-width: 100%;
-  transform: translateY(48px) scale(0.72);
-  transition: transform 1.25s cubic-bezier(0.16, 1, 0.3, 1);
+  opacity: 0.12;
+  transform: translate3d(var(--fly-from-x, 0px), var(--fly-from-y, 88px), 0) scale(0.22) rotate(-7deg);
+  transition:
+    transform 1.0s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.92s cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 
 .photo-card-overlay.is-open .card-stage-column {
-  transform: translateY(0) scale(1);
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+}
+
+.card-stage-column.is-instant {
+  transition: none !important;
 }
 
 .card-perspective {
@@ -872,16 +881,38 @@ body {
   box-shadow: inset 0 0 0 1px rgba(255, 245, 210, 0.55);
 }
 
-/* Front Face: Artistic Cream-Ivory Polaroid Cardstock */
+/* Front Face: Deep Royal Christmas Velvet Polaroid Cardstock so golden Belinda script with thin red glow pops vividly */
 .card-surface-front {
-  background: linear-gradient(160deg, #fbf7ef 0%, #f3eadb 56%, #e9dcc6 100%);
+  background: linear-gradient(158deg, #1c0f1d 0%, #2a1426 54%, #140b18 100%);
   padding: 20px 20px 18px;
 }
 
-/* Back Face: Luxury Champagne-Parchment Holiday Stationery */
+/* Back Face: Deep Velvet Stationery + optional full-bleed custom back photo */
 .card-surface-back {
-  background: linear-gradient(158deg, #fcf8f0 0%, #f4ebd8 54%, #e9dac0 100%);
-  padding: 22px;
+  background: linear-gradient(158deg, #1b0e1c 0%, #281224 52%, #120a16 100%);
+  padding: 20px;
+}
+
+.card-back-custom-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.card-back-photo-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(22, 8, 18, 0.56) 0%,
+    rgba(12, 4, 12, 0.78) 100%
+  );
+  pointer-events: none;
 }
 
 /* Dynamic foil glare tracking mouse tilt (GPU transform-only, zero repaint, zero mix-blend-mode stall) */
@@ -988,7 +1019,7 @@ body {
   box-shadow: inset 0 0 24px rgba(14, 8, 28, 0.45);
 }
 
-/* Polaroid Bottom Typography ("Golden Ribbons" • DEC 19) */
+/* Polaroid Bottom Typography — Belinda Calligraphic Script in Metallic Gold with Thin Luminous Red Edge */
 .card-polaroid-footer {
   position: relative;
   flex: 1;
@@ -1002,29 +1033,38 @@ body {
 }
 
 .card-caption-title {
-  font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
-  font-style: italic;
-  font-weight: 600;
-  font-size: clamp(1.12rem, 2.55vmin, 1.44rem);
-  line-height: 1.18;
-  letter-spacing: 0.015em;
-  color: #2c241d;
-  padding: 0 12px;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  font-family: 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
+  font-weight: 400;
+  font-size: clamp(1.38rem, 3.05vmin, 1.82rem);
+  line-height: 1.24;
+  letter-spacing: 0.02em;
+  color: #ffe384;
+  -webkit-text-stroke: 0.55px rgba(218, 28, 48, 0.90);
+  paint-order: stroke fill;
+  padding: 0 10px;
+  text-shadow:
+    0 0 2px rgba(235, 32, 54, 0.95),
+    0 0 8px rgba(215, 24, 44, 0.65),
+    0 0 16px rgba(255, 206, 92, 0.55),
+    0 2px 6px rgba(6, 2, 10, 0.92);
 }
 
 .card-caption-date {
   margin-top: 5px;
   font-family: 'Montserrat', sans-serif;
   font-weight: 500;
-  font-size: 0.68rem;
-  letter-spacing: 0.24em;
-  text-indent: 0.24em;
+  font-size: 0.66rem;
+  letter-spacing: 0.26em;
+  text-indent: 0.26em;
   text-transform: uppercase;
-  color: #7b6647;
+  color: #f6cf78;
+  text-shadow:
+    0 0 6px rgba(216, 28, 48, 0.62),
+    0 1px 4px rgba(6, 2, 10, 0.92);
+  cursor: pointer;
 }
 
-/* Back Face Inner Calligraphy & Direct Wish Editor */
+/* Back Face Inner Calligraphy — Belinda Script in Radiant Gold with Thin Glowing Crimson Outline */
 .card-back-inner {
   position: relative;
   z-index: 3;
@@ -1033,29 +1073,36 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 18px 16px;
+  padding: 16px 16px 14px;
   border-radius: 10px;
-  border: 1px solid rgba(188, 146, 68, 0.42);
-  box-shadow: inset 0 0 0 4px rgba(251, 246, 236, 0.8), inset 0 0 0 5px rgba(188, 146, 68, 0.22);
+  border: 1px solid rgba(242, 198, 98, 0.55);
+  box-shadow:
+    inset 0 0 0 3px rgba(26, 12, 24, 0.65),
+    inset 0 0 0 4px rgba(226, 56, 72, 0.35),
+    0 0 18px rgba(236, 182, 72, 0.14);
 }
 
 .card-back-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #9e7229;
+  color: #ffd978;
   flex-shrink: 0;
+  cursor: pointer;
+  text-shadow:
+    0 0 6px rgba(220, 30, 50, 0.72),
+    0 0 12px rgba(255, 206, 92, 0.45);
 }
 
 .card-back-star {
   font-size: 11px;
-  color: #c89336;
+  color: #ffe38e;
 }
 
 .card-back-kicker {
   font-family: 'Montserrat', sans-serif;
   font-size: 0.66rem;
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.24em;
   text-indent: 0.24em;
 }
@@ -1069,73 +1116,93 @@ body {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 8px 4px 2px;
+  padding: 6px 4px 2px;
 }
 
 .card-back-title {
-  font-family: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  font-weight: 600;
-  font-size: clamp(0.96rem, 2.05vmin, 1.15rem);
-  line-height: 1.26;
-  color: #7a5219;
-  margin-bottom: 11px;
-  padding: 0 6px;
+  font-family: 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
+  font-weight: 400;
+  font-size: clamp(1.24rem, 2.65vmin, 1.56rem);
+  line-height: 1.24;
+  color: #ffea96;
+  -webkit-text-stroke: 0.55px rgba(222, 28, 48, 0.92);
+  paint-order: stroke fill;
+  margin-bottom: 10px;
+  padding: 0 4px;
+  text-shadow:
+    0 0 2px rgba(236, 30, 52, 0.95),
+    0 0 9px rgba(215, 24, 44, 0.70),
+    0 0 18px rgba(255, 214, 102, 0.58),
+    0 2px 5px rgba(8, 2, 10, 0.95);
 }
 
 .card-back-wish-display {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
-  font-weight: 500;
-  font-size: clamp(0.94rem, 1.92vmin, 1.12rem);
+  font-family: 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
+  font-weight: 400;
+  font-size: clamp(1.12rem, 2.25vmin, 1.36rem);
   line-height: 1.46;
-  color: #2f251b;
+  letter-spacing: 0.015em;
+  color: #ffe285;
+  -webkit-text-stroke: 0.42px rgba(215, 26, 46, 0.86);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 1.5px rgba(232, 28, 48, 0.92),
+    0 0 7px rgba(208, 22, 42, 0.58),
+    0 0 14px rgba(255, 206, 92, 0.42),
+    0 2px 4px rgba(6, 2, 10, 0.94);
   white-space: pre-line;
   word-break: break-word;
   overflow-y: auto;
-  max-height: 280px;
-  padding: 0 4px;
+  max-height: 295px;
+  padding: 2px 6px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(186, 142, 64, 0.42) transparent;
+  scrollbar-color: rgba(242, 194, 88, 0.52) transparent;
 }
 
 .card-back-divider {
-  width: 52px;
+  width: 64px;
   height: 1px;
-  margin: 12px 0 9px;
-  background: linear-gradient(90deg, rgba(190, 146, 64, 0), rgba(190, 146, 64, 0.8), rgba(190, 146, 64, 0));
+  margin: 10px 0 8px;
+  background: linear-gradient(90deg, rgba(242, 192, 82, 0), rgba(255, 220, 120, 0.92), rgba(242, 192, 82, 0));
+  box-shadow: 0 0 6px rgba(224, 34, 54, 0.72);
   flex-shrink: 0;
 }
 
 .card-back-sig-display {
-  font-family: 'Playfair Display', Georgia, serif;
-  font-style: italic;
-  font-weight: 500;
-  font-size: clamp(0.86rem, 1.8vmin, 0.98rem);
-  color: #7c5922;
+  font-family: 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
+  font-weight: 400;
+  font-size: clamp(1.12rem, 2.25vmin, 1.34rem);
+  color: #ffea96;
+  -webkit-text-stroke: 0.42px rgba(220, 28, 48, 0.88);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 2px rgba(235, 30, 50, 0.92),
+    0 0 8px rgba(215, 24, 44, 0.60),
+    0 0 14px rgba(255, 210, 96, 0.48);
   letter-spacing: 0.02em;
 }
 
 .card-inline-edit-btn {
-  margin-top: 14px;
-  padding: 5px 12px;
+  margin-top: 12px;
+  padding: 5px 13px;
   border-radius: 999px;
-  border: 1px solid rgba(176, 132, 54, 0.42);
-  background: rgba(255, 250, 240, 0.72);
-  color: #7d591f;
+  border: 1px solid rgba(245, 198, 96, 0.55);
+  background: rgba(44, 16, 30, 0.76);
+  color: #ffe48f;
   font-family: 'Montserrat', sans-serif;
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.05em;
   cursor: pointer;
   flex-shrink: 0;
+  text-shadow: 0 0 6px rgba(220, 30, 48, 0.65);
   transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease;
 }
 
 .card-inline-edit-btn:hover {
-  background: rgba(255, 244, 214, 0.96);
-  border-color: rgba(196, 146, 52, 0.8);
-  color: #4f350d;
+  background: rgba(98, 22, 38, 0.88);
+  border-color: rgba(255, 224, 134, 0.9);
+  color: #fff8dc;
 }
 
 /* Direct In-Place Wish & Signature Editor on Back Face */
@@ -1156,7 +1223,7 @@ body {
   font-weight: 500;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #8c6a34;
+  color: #f4cd76;
   text-align: left;
 }
 
@@ -1164,11 +1231,10 @@ body {
 .card-sig-input {
   width: 100%;
   border-radius: 8px;
-  border: 1px solid rgba(182, 140, 66, 0.46);
-  background: rgba(255, 253, 248, 0.86);
-  color: #2b2118;
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-style: italic;
+  border: 1px solid rgba(242, 194, 92, 0.52);
+  background: rgba(18, 8, 18, 0.78);
+  color: #ffe58e;
+  font-family: 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
   user-select: text;
   -webkit-user-select: text;
   outline: none;
@@ -1177,21 +1243,21 @@ body {
 
 .card-wish-input {
   padding: 10px 12px;
-  font-size: 1.08rem;
-  line-height: 1.44;
+  font-size: 1.24rem;
+  line-height: 1.42;
   resize: none;
-  min-height: 122px;
+  min-height: 132px;
 }
 
 .card-sig-input {
   padding: 8px 12px;
-  font-size: 1.02rem;
+  font-size: 1.18rem;
 }
 
 .card-wish-input:focus,
 .card-sig-input:focus {
-  border-color: #c99231;
-  box-shadow: 0 0 0 3px rgba(226, 178, 84, 0.22);
+  border-color: #ffd872;
+  box-shadow: 0 0 0 3px rgba(226, 48, 66, 0.28);
 }
 
 .card-editor-actions {
@@ -1206,7 +1272,7 @@ body {
   padding: 6px 10px;
   border: none;
   background: transparent;
-  color: #8b7048;
+  color: #e4bd72;
   font-family: 'Montserrat', sans-serif;
   font-size: 11px;
   cursor: pointer;
@@ -1215,27 +1281,295 @@ body {
 }
 
 .card-editor-reset:hover {
-  color: #4f3714;
+  color: #fff3c6;
 }
 
 .card-editor-save {
   padding: 8px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(186, 134, 42, 0.65);
-  background: linear-gradient(135deg, #e5b75a 0%, #c88d2c 100%);
+  border: 1px solid rgba(255, 224, 130, 0.75);
+  background: linear-gradient(135deg, #e5b75a 0%, #b56c18 100%);
   color: #fffdf6;
   font-family: 'Montserrat', sans-serif;
   font-size: 11.5px;
   font-weight: 500;
   letter-spacing: 0.06em;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(186, 130, 36, 0.32);
+  box-shadow: 0 4px 14px rgba(212, 38, 56, 0.36);
   transition: transform 0.18s ease, filter 0.18s ease;
 }
 
 .card-editor-save:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.08);
   transform: translateY(-1px);
+}
+
+/* Hidden Front/Back Card Image Upload Modal (Shift + U or triple-click header/date) */
+.card-secret-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 10, 22, 0.72);
+}
+
+.card-secret-panel {
+  width: min(92vw, 380px);
+  border-radius: 16px;
+  padding: 18px 20px;
+  background: linear-gradient(160deg, #1b1020 0%, #10172b 100%);
+  border: 1px solid rgba(246, 206, 112, 0.56);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.75),
+    0 0 26px rgba(242, 186, 78, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: #ffefc2;
+}
+
+.card-secret-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(245, 202, 104, 0.25);
+}
+
+.card-secret-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #ffe28c;
+}
+
+.card-secret-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 202, 104, 0.4);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffefc2;
+  cursor: pointer;
+}
+
+.card-secret-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(245, 202, 104, 0.22);
+}
+
+.card-secret-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-secret-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f6d58a;
+}
+
+.card-secret-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.card-secret-btn {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 202, 104, 0.4);
+  background: rgba(18, 26, 46, 0.78);
+  color: #ffefc2;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.card-secret-btn.primary {
+  background: linear-gradient(135deg, #e5b75a 0%, #b56c18 100%);
+  border-color: rgba(255, 232, 152, 0.8);
+  color: #fffef8;
+}
+
+.card-secret-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(246, 206, 112, 0.55);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Layer 5: Prominent 3D Navigation Buttons (Back / Continue across ALL pages)
+   ========================================================================== */
+.global-nav-3d {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom) + 22px);
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 82px 0 24px;
+  pointer-events: none;
+}
+
+/* In SNOW state, bottom-left holds ↺ + Camera so group both 3D nav buttons cleanly at bottom-right */
+.global-nav-3d.is-snow-mode {
+  justify-content: flex-end;
+  gap: 14px;
+  padding: 0 24px 0 132px;
+}
+
+/* In FROST state, no camera button at bottom-right so align neatly to 24px edge */
+.global-nav-3d.is-frost-mode {
+  justify-content: flex-end;
+  padding: 0 24px;
+}
+
+.nav-3d-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-radius: 14px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.18s ease,
+    opacity 0.25s ease;
+}
+
+/* 3D Extruded Ruby-Velvet & Metallic Gold Back Button */
+.nav-3d-prev {
+  border: 1.5px solid #f7d47c;
+  background: linear-gradient(180deg, #a6253b 0%, #761426 54%, #4f0a17 100%);
+  color: #fff1c6;
+  text-shadow: 0 1px 3px rgba(24, 2, 8, 0.92);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 224, 176, 0.45),
+    inset 0 -2px 4px rgba(32, 2, 8, 0.55),
+    0 6px 0 #34050e,
+    0 10px 22px rgba(0, 0, 0, 0.62),
+    0 0 18px rgba(214, 42, 68, 0.45);
+}
+
+.nav-3d-prev:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 236, 196, 0.58),
+    inset 0 -2px 4px rgba(32, 2, 8, 0.55),
+    0 8px 0 #34050e,
+    0 14px 28px rgba(0, 0, 0, 0.68),
+    0 0 26px rgba(242, 72, 92, 0.62);
+}
+
+.nav-3d-prev:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 224, 176, 0.35),
+    0 2px 0 #34050e,
+    0 4px 12px rgba(0, 0, 0, 0.58),
+    0 0 16px rgba(214, 42, 68, 0.45);
+}
+
+/* 3D Extruded Radiant Gold & Crimson-Rim Continue Button */
+.nav-3d-next {
+  border: 1.5px solid #ffefc0;
+  background: linear-gradient(180deg, #ffe89e 0%, #e5a938 52%, #b56f14 100%);
+  color: #2b0b10;
+  text-shadow:
+    0 1px 0 rgba(255, 248, 218, 0.72),
+    0 0 6px rgba(216, 28, 48, 0.25);
+  box-shadow:
+    inset 0 2px 1.5px rgba(255, 253, 238, 0.85),
+    inset 0 -2px 4px rgba(120, 62, 6, 0.45),
+    0 6px 0 #6e3d07,
+    0 10px 24px rgba(0, 0, 0, 0.65),
+    0 0 24px rgba(255, 206, 94, 0.52);
+}
+
+.nav-3d-next:hover:not(:disabled) {
+  transform: translateY(-2px);
+  filter: brightness(1.07);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 254, 242, 0.92),
+    inset 0 -2px 4px rgba(120, 62, 6, 0.45),
+    0 8px 0 #6e3d07,
+    0 14px 30px rgba(0, 0, 0, 0.72),
+    0 0 32px rgba(255, 214, 112, 0.72);
+}
+
+.nav-3d-next:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 252, 232, 0.6),
+    0 2px 0 #6e3d07,
+    0 4px 12px rgba(0, 0, 0, 0.6),
+    0 0 18px rgba(255, 206, 94, 0.45);
+}
+
+.nav-3d-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.nav-3d-icon {
+  font-size: 11px;
+  line-height: 1;
+}
+
+@media (max-width: 680px) {
+  .global-nav-3d {
+    bottom: calc(env(safe-area-inset-bottom) + 20px);
+    padding: 0 74px 0 14px;
+    gap: 10px;
+  }
+
+  .global-nav-3d.is-snow-mode {
+    padding: 0 14px 0 120px;
+    gap: 8px;
+  }
+
+  .global-nav-3d.is-frost-mode {
+    padding: 0 16px;
+  }
+
+  .nav-3d-btn {
+    min-height: 40px;
+    padding: 8px 13px;
+    font-size: 11px;
+    letter-spacing: 0.05em;
+    border-radius: 12px;
+  }
 }
 
 @media (max-width: 520px) {
@@ -1258,6 +1592,11 @@ body {
   .card-face::before,
   .card-corner-svg .filigree-star {
     animation: none;
+  }
+
+  .card-stage-column {
+    transition: opacity 0.35s ease;
+    transform: none;
   }
 
   .card-flipper {
