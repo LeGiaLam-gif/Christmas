@@ -1,5 +1,4 @@
 import { CARD_CONFIG, PHOTO_ITEMS } from '../config.js';
-import { SilentNightMusicBox } from '../systems/SilentNightMusicBox.js';
 
 const STORAGE_WISH_KEY = 'christmas_card_custom_wish_v1';
 const STORAGE_SIG_KEY = 'christmas_card_custom_sig_v1';
@@ -66,19 +65,16 @@ function createBokehSprite(hasInnerRing) {
  * - Smooth damped 3D mouse tilt + dynamic foil sheen + click-to-flip 180° revealing poetic back face.
  * - Direct in-place wish & signature editing on the back of the card (persisted in localStorage).
  * - Fullscreen shooting stars & golden stardust burst on click/flip/save.
- * - Synthesized Web Audio API "Silent Night" music box with toggle control.
  */
 export class PolaroidCardOverlay {
   constructor({ onRequestClose, getReducedMotion }) {
     this.onRequestClose = onRequestClose || null;
     this.getReducedMotion = getReducedMotion || (() => false);
 
-    this.musicBox = new SilentNightMusicBox();
     this.isOpen = false;
     this.isFlipped = false;
     this.isEditing = false;
     this.activeItem = PHOTO_ITEMS[CARD_CONFIG.defaultPhotoIndex] || PHOTO_ITEMS[0];
-    this.isTouchMode = false;
 
     // 3D tilt damping state
     this._targetTiltX = 0;
@@ -161,12 +157,6 @@ export class PolaroidCardOverlay {
     this.btnSaveWish = document.getElementById('btn-card-save-wish');
     this.btnResetWish = document.getElementById('btn-card-reset-wish');
     this.btnInlineEdit = document.getElementById('btn-card-inline-edit');
-
-    this.btnFlip = document.getElementById('btn-card-flip');
-    this.btnMusic = document.getElementById('btn-card-music');
-    this.btnEditBar = document.getElementById('btn-card-edit');
-    this.btnClose = document.getElementById('btn-card-close');
-    this.hintEl = document.getElementById('card-overlay-hint');
   }
 
   _populateCornerFiligree() {
@@ -328,47 +318,6 @@ export class PolaroidCardOverlay {
         this._renderBackText();
       });
     }
-
-    if (this.btnFlip) {
-      this.btnFlip.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.toggleFlip(e.clientX, e.clientY);
-      });
-    }
-
-    if (this.btnMusic) {
-      this.btnMusic.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.musicBox.toggle();
-      });
-    }
-
-    if (this.btnEditBar) {
-      this.btnEditBar.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!this.isFlipped) {
-          this.setFlipped(true, e.clientX, e.clientY);
-          window.setTimeout(() => {
-            if (this.isOpen && this.isFlipped) this.setEditing(true);
-          }, 260);
-        } else {
-          this.setEditing(!this.isEditing);
-        }
-      });
-    }
-
-    if (this.btnClose) {
-      this.btnClose.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.requestClose();
-      });
-    }
-
-    this.musicBox.onStateChange((playing) => {
-      if (!this.btnMusic) return;
-      this.btnMusic.classList.toggle('is-playing', playing);
-      this.btnMusic.setAttribute('aria-pressed', String(playing));
-    });
   }
 
   _handleKeyDown(e) {
@@ -406,22 +355,6 @@ export class PolaroidCardOverlay {
     this._glareY = clamp(45 + ny * 38, 8, 92);
   }
 
-  setTouchMode(isTouch) {
-    this.isTouchMode = Boolean(isTouch);
-    this._syncHintText();
-  }
-
-  _syncHintText() {
-    if (!this.hintEl) return;
-    if (this.isEditing) {
-      this.hintEl.textContent = 'Nhập trực tiếp lời chúc & chữ ký lên mặt sau thiệp ✦ Nhấn Lưu khi xong';
-    } else if (this.isTouchMode) {
-      this.hintEl.textContent = 'Chạm vào thiệp để lật 180° ✦ Chạm vùng ngoài để đóng';
-    } else {
-      this.hintEl.textContent = 'Nhấn vào thiệp để lật 180° ✦ Nhấn ra ngoài hoặc Esc để đóng';
-    }
-  }
-
   _renderBackText() {
     if (this.backWishDisplayEl) {
       const displayWish =
@@ -445,7 +378,6 @@ export class PolaroidCardOverlay {
 
     if (this.backDisplayEl) this.backDisplayEl.hidden = next;
     if (this.backEditorEl) this.backEditorEl.hidden = !next;
-    if (this.btnEditBar) this.btnEditBar.classList.toggle('is-active', next);
 
     if (next) {
       this._targetTiltX = 0;
@@ -460,8 +392,6 @@ export class PolaroidCardOverlay {
         this.sigInputEl.value = this._sigText;
       }
     }
-
-    this._syncHintText();
   }
 
   _commitEditorValues(burstX, burstY) {
@@ -476,7 +406,6 @@ export class PolaroidCardOverlay {
     this._renderBackText();
     this.setEditing(false);
     this.triggerCelestialBurst(burstX, burstY);
-    this.musicBox.playSparkleChime();
   }
 
   setFlipped(flipped, burstX, burstY) {
@@ -488,14 +417,10 @@ export class PolaroidCardOverlay {
     if (this.flipperEl) {
       this.flipperEl.classList.toggle('is-flipped', next);
     }
-    if (this.btnFlip) {
-      this.btnFlip.setAttribute('aria-pressed', String(next));
-    }
 
     const bx = typeof burstX === 'number' ? burstX : window.innerWidth * 0.5;
     const by = typeof burstY === 'number' ? burstY : window.innerHeight * 0.5;
     this.triggerCelestialBurst(bx, by);
-    this.musicBox.playSparkleChime();
   }
 
   toggleFlip(burstX, burstY) {
@@ -562,13 +487,7 @@ export class PolaroidCardOverlay {
     }
 
     this._resizeCanvases();
-    this._syncHintText();
     this.triggerCelestialBurst(window.innerWidth * 0.5, window.innerHeight * 0.48);
-
-    // Start Silent Night Web Audio music box seamlessly on user-triggered open
-    if (CARD_CONFIG.autoPlayMusicBox) {
-      this.musicBox.start();
-    }
 
     // Draw initial front winter artwork frame immediately
     this._renderWinterArt(0);
@@ -578,7 +497,6 @@ export class PolaroidCardOverlay {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.setEditing(false);
-    this.musicBox.stop(0.5);
 
     if (this.overlayEl) {
       this.overlayEl.classList.remove('is-open');
@@ -1068,7 +986,6 @@ export class PolaroidCardOverlay {
       date: this.activeItem?.date || '',
       wish: this._wishText,
       signature: this._sigText,
-      musicPlaying: this.musicBox.isPlaying,
       shootingStarCount: this._shootingStars.length,
       goldDustCount: this._goldDust.length,
     };
@@ -1076,7 +993,6 @@ export class PolaroidCardOverlay {
 
   dispose() {
     this.close();
-    this.musicBox.dispose();
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown, { capture: true });

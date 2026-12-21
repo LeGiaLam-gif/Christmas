@@ -15,7 +15,6 @@ import { StateMachine } from './core/StateMachine.js';
 import { HandTracker } from './systems/HandTracker.js';
 import { GestureClassifier } from './systems/GestureClassifier.js';
 import { InputFallback } from './systems/InputFallback.js';
-import { AudioController } from './systems/AudioController.js';
 import { ChristmasTree } from './actors/ChristmasTree.js';
 import { PolaroidGallery } from './actors/PolaroidGallery.js';
 import { PointCloudCharacters } from './actors/PointCloudCharacters.js';
@@ -39,7 +38,6 @@ class ChristmasExperienceApp {
     this.handGestureLabelEl = document.getElementById('hand-gesture-label');
 
     this.btnWebcam = document.getElementById('btn-webcam');
-    this.btnAudio = document.getElementById('btn-audio');
     this.btnSnowBack = document.getElementById('btn-snow-back');
     this.btnSnowWebcam = document.getElementById('btn-snow-webcam');
     this.treeClickHintEl = document.getElementById('tree-click-hint');
@@ -69,7 +67,6 @@ class ChristmasExperienceApp {
     // Net signed yaw tracker from initial TREE reference point for smooth automatic angle switch after N full turns
     this._startInFrost = this._shouldStartInFrost();
     this.frostController = null;
-    this._photoWebglFrameSkip = 0;
     this.treeNetYawRad = 0;
     this._lastTreeRotY = 0;
     this._wasInTreeState = !this._startInFrost;
@@ -121,7 +118,6 @@ class ChristmasExperienceApp {
     this.frostController = new FrostController({
       postProcessing: this.postProcessing,
       getReducedMotion: () => this.reducedMotion,
-      onFirstInteraction: () => this.audioController.startFrostMusicBox(),
       onComplete: () => this._onFrostComplete(),
     });
   }
@@ -226,7 +222,6 @@ class ChristmasExperienceApp {
     this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
 
     this.sceneManager.onResize((w, h) => {
-      this._photoWebglFrameSkip = 0;
       this.postProcessing.resize(w, h);
       this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
       this.christmasTree.onResize();
@@ -325,8 +320,6 @@ class ChristmasExperienceApp {
       }
     });
 
-    this.audioController = new AudioController(this.btnAudio);
-
     this.inputFallback = new InputFallback({
       canvas: this.webglCanvas,
       camera: this.sceneManager.camera,
@@ -346,7 +339,6 @@ class ChristmasExperienceApp {
       },
       onDetectTouch: (isTouch) => {
         this.storyOverlay.setTouchMode(isTouch);
-        this.polaroidCardOverlay.setTouchMode(isTouch);
       },
       getReducedMotion: () => this.reducedMotion,
     });
@@ -712,21 +704,8 @@ class ChristmasExperienceApp {
     }
 
     // 6. Selective Bloom (star & spiral ribbon only, strength 0.6, radius 0.5) + ACES Filmic (+ optional FrostPostPass)
-    // Once central 3D Polaroid card has settled over the dark scrim, hold background WebGL cleanly so the 3D card
-    // tilt, live winter bokeh, 180-deg flip & shooting stars run at locked 60 FPS with zero GPU contention.
-    const cardSettled =
-      this.stateMachine.state === APP_STATES.PHOTO &&
-      !this.stateMachine.isTransitioning &&
-      this.polaroidCardOverlay &&
-      this.polaroidCardOverlay.isOpen;
-    if (!cardSettled) {
-      this._photoWebglFrameSkip = 0;
-      this.postProcessing.render();
-    } else if (this._photoWebglFrameSkip === 0) {
-      // Render one crisp settled frame right as transition finishes, then pause until closing PHOTO
-      this._photoWebglFrameSkip = 1;
-      this.postProcessing.render();
-    }
+    // Keep the live 3D space running clearly behind the central 3D Polaroid card at all times
+    this.postProcessing.render();
   }
 }
 

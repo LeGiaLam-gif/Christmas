@@ -40,14 +40,6 @@ export const PERSONALIZATION = {
   storySubline: 'MERRY CHRISTMAS',
 };
 
-export const AUDIO_CONFIG = {
-  // Đường dẫn nhạc nền tùy chọn (nếu chưa có file, nút âm thanh tự ẩn; không tự phát khi mở trang)
-  bgmUrl: '/public/audio/bgm.mp3',
-  // Nhạc hộp nhạc tùy chọn phát tăng dần âm lượng khi chạm/lau sương ở màn FROST
-  musicBoxUrl: '/public/audio/music-box.mp3',
-  volume: 0.45,
-};
-
 /**
  * Cấu hình màn mở đầu FROST ("cửa kính đọng sương") phủ lên cảnh TREE đang chạy thật.
  * Mọi văn bản và thông số lau/tự tan đều chỉnh tập trung tại đây.
@@ -95,15 +87,13 @@ export const PHOTO_ITEMS = [
 ];
 
 /**
- * Cấu hình tấm thiệp Polaroid 3D trung tâm ở trạng thái PHOTO (lật 180°, nhạc hộp Silent Night, nhập lời chúc).
+ * Cấu hình tấm thiệp Polaroid 3D trung tâm ở trạng thái PHOTO (lật 180°, nhập lời chúc & chữ ký).
  */
 export const CARD_CONFIG = {
   // Chỉ số thẻ mặc định khi mở bằng phím 3 (6 = "Golden Ribbons" • DEC 19)
   defaultPhotoIndex: 6,
   // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
   useLiveWinterArt: true,
-  // Tự động phát bản nhạc hộp Silent Night (Web Audio API) khi mở thiệp
-  autoPlayMusicBox: true,
   // Lời chúc Giáng Sinh trữ tình mặc định trên mặt sau tấm thiệp
   defaultWish:
     'Giữa đêm đông lặng lẽ ánh sao và tuyết rơi khe khẽ,\nchúc bạn một mùa Giáng Sinh thật ấm áp, an yên\nvà luôn giữ trọn những khoảnh khắc lấp lánh bên người thương.',

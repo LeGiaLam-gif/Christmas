@@ -20,18 +20,15 @@ const MIME_TYPES = {
   '.glb': 'model/gltf-binary',
   '.gltf': 'model/gltf+json',
   '.wasm': 'application/wasm',
-  '.mp3': 'audio/mpeg',
 };
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
 
-  // Lightweight optional-asset manifest so missing optional files (/public/audio/bgm.mp3, /public/silhouette.png)
+  // Lightweight optional-asset manifest so missing optional files (/public/silhouette.png)
   // degrade cleanly without emitting red 404 errors in the browser console
   if (urlPath === '/__optional-assets') {
     const payload = JSON.stringify({
-      bgm: fs.existsSync(path.join(__dirname, 'public', 'audio', 'bgm.mp3')),
-      musicBox: fs.existsSync(path.join(__dirname, 'public', 'audio', 'music-box.mp3')),
       silhouette: fs.existsSync(path.join(__dirname, 'public', 'silhouette.png')),
     });
     res.writeHead(200, {

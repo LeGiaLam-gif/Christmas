@@ -68,24 +68,12 @@
       <span class="hand-gesture-label" id="hand-gesture-label">SHOW HAND</span>
     </div>
 
-    <!-- Main screen right-corner round controls: Camera & Audio (Audio hidden if /public/audio/bgm.mp3 missing) -->
+    <!-- Main screen right-corner round control: Camera -->
     <div class="right-controls" id="main-controls">
       <button type="button" class="icon-circle-btn" id="btn-webcam" title="Toggle Hand Tracking Camera" aria-label="Toggle Camera">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
           <circle cx="12" cy="13" r="3" />
-        </svg>
-      </button>
-      <button type="button" class="icon-circle-btn" id="btn-audio" title="Play Music" aria-label="Toggle Music" aria-pressed="false" hidden>
-        <svg class="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-        </svg>
-        <svg class="icon-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-          <line x1="22" y1="9" x2="16" y2="15" />
-          <line x1="16" y1="9" x2="22" y2="15" />
         </svg>
       </button>
     </div>
@@ -132,7 +120,6 @@
                 <div class="card-polaroid-footer">
                   <h2 id="card-caption-title" class="card-caption-title">Golden Ribbons</h2>
                   <p id="card-caption-date" class="card-caption-date">DEC 19</p>
-                  <span class="card-flip-cue" aria-hidden="true">↻ Lật thiệp</span>
                 </div>
               </div>
             </div>
@@ -193,30 +180,6 @@
           </div>
         </div>
       </div>
-
-      <!-- Interactive Controls Pill Bar -->
-      <div class="card-action-bar" role="toolbar" aria-label="Điều khiển thiệp 3D">
-        <button type="button" id="btn-card-flip" class="card-pill-btn" aria-pressed="false">
-          <span aria-hidden="true">↻</span>
-          <span>Lật 180°</span>
-        </button>
-        <button type="button" id="btn-card-music" class="card-pill-btn card-music-btn" aria-pressed="false">
-          <span class="music-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span>Silent Night</span>
-        </button>
-        <button type="button" id="btn-card-edit" class="card-pill-btn">
-          <span aria-hidden="true">✎</span>
-          <span>Lời chúc</span>
-        </button>
-        <button type="button" id="btn-card-close" class="card-pill-btn card-pill-close" aria-label="Đóng thiệp">
-          <span aria-hidden="true">✕</span>
-          <span>Đóng</span>
-        </button>
-      </div>
-
-      <p id="card-overlay-hint" class="card-overlay-hint">
-        Nhấn vào thiệp để lật 180° ✦ Nhấn ra ngoài hoặc Esc để đóng
-      </p>
     </div>
   </div>
 
