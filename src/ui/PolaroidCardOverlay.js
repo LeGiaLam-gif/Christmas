@@ -84,6 +84,8 @@ export class PolaroidCardOverlay {
     this._hasCustomBackImg = false;
     this._secretTapCount = 0;
     this._secretTapTimer = 0;
+    this._autoFlipTimer = 0;
+    this._autoFlipDeadlineMs = 0;
 
     // 3D tilt damping state
     this._targetTiltX = 0;
@@ -504,9 +506,20 @@ export class PolaroidCardOverlay {
     }
   }
 
+  _clearAutoFlipTimer() {
+    if (this._autoFlipTimer) {
+      window.clearTimeout(this._autoFlipTimer);
+      this._autoFlipTimer = 0;
+    }
+    this._autoFlipDeadlineMs = 0;
+  }
+
   setEditing(editing) {
     const next = Boolean(editing);
     this.isEditing = next;
+    if (next) {
+      this._clearAutoFlipTimer();
+    }
 
     if (this.backDisplayEl) this.backDisplayEl.hidden = next;
     if (this.backEditorEl) this.backEditorEl.hidden = !next;
@@ -544,6 +557,7 @@ export class PolaroidCardOverlay {
   setFlipped(flipped, burstX, burstY) {
     const next = Boolean(flipped);
     this.isFlipped = next;
+    this._clearAutoFlipTimer();
     if (!next && this.isEditing) {
       this.setEditing(false);
     }
@@ -623,6 +637,7 @@ export class PolaroidCardOverlay {
   openSecretUpload() {
     if (!this.isOpen || !this.secretModalEl) return;
     this.isSecretModalOpen = true;
+    this._clearAutoFlipTimer();
     const num = this.activeItem?.number || String(this.activeIndex + 1).padStart(2, '0');
     if (this.secretTitleEl) {
       this.secretTitleEl.textContent = `Ảnh mặt trước & sau — Thẻ ${num}`;
@@ -731,6 +746,20 @@ export class PolaroidCardOverlay {
     this._targetTiltX = 0;
     this._targetTiltY = 0;
 
+    // Schedule smooth automatic flip to the back face after CARD_CONFIG.autoFlipDelay seconds (default 3.0s)
+    this._clearAutoFlipTimer();
+    const autoFlipDelay = Number(CARD_CONFIG.autoFlipDelay ?? 3.0);
+    if (autoFlipDelay > 0) {
+      const delayMs = Math.round(autoFlipDelay * 1000);
+      this._autoFlipDeadlineMs = performance.now() + delayMs;
+      this._autoFlipTimer = window.setTimeout(() => {
+        this._autoFlipTimer = 0;
+        this._autoFlipDeadlineMs = 0;
+        if (!this.isOpen || this.isFlipped || this.isSecretModalOpen || this.isEditing) return;
+        this.setFlipped(true);
+      }, delayMs);
+    }
+
     if (this.flipperEl) {
       this.flipperEl.classList.remove('is-flipped');
     }
@@ -760,6 +789,7 @@ export class PolaroidCardOverlay {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    this._clearAutoFlipTimer();
     this.setEditing(false);
     this.closeSecretUpload();
 
@@ -1244,9 +1274,15 @@ export class PolaroidCardOverlay {
   }
 
   getDebugInfo() {
+    const autoFlipPending = Boolean(this._autoFlipTimer);
+    const autoFlipRemaining = autoFlipPending
+      ? Number(Math.max(0, (this._autoFlipDeadlineMs - performance.now()) / 1000).toFixed(2))
+      : 0;
     return {
       isOpen: this.isOpen,
       isFlipped: this.isFlipped,
+      autoFlipPending,
+      autoFlipRemaining,
       isEditing: this.isEditing,
       isSecretModalOpen: this.isSecretModalOpen,
       activeIndex: this.activeIndex,
@@ -1262,6 +1298,7 @@ export class PolaroidCardOverlay {
   }
 
   dispose() {
+    this._clearAutoFlipTimer();
     this.close();
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('resize', this._onResize);

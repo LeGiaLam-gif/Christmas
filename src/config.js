@@ -185,6 +185,8 @@ export const CARD_CONFIG = {
   flyOutSpeed: 2.2,
   // Thời gian tấm thẻ bay phóng từ vị trí bấm ra giữa màn hình khi mở thẻ (giây; mặc định 1.5s)
   flyOutDuration: 3.0,
+  // Thời gian tự động lật ra mặt sau sau khi ấn mở tấm thẻ (giây; mặc định 3.0s; đặt 0 để tắt tự lật)
+  autoFlipDelay: 3.0,
   // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
   useLiveWinterArt: true,
   // Lời chúc dự phòng nếu thẻ chưa có nội dung riêng
