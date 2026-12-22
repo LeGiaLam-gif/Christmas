@@ -181,6 +181,17 @@ export const PHOTO_ITEMS = [
 export const CARD_CONFIG = {
   // Chỉ số thẻ mặc định khi mở bằng phím 3 (0 = thẻ 01 "A Little Warmth, just for dqn")
   defaultPhotoIndex: 0,
+  // Kích thước tấm thẻ khi bấm mở lên giữa màn hình:
+  //   - scale: hệ số phóng to/thu nhỏ nhanh toàn bộ tấm thẻ (1.0 = chuẩn; 1.15 = to hơn 15%; 0.85 = nhỏ hơn 15%)
+  //   - maxWidthPx: chiều rộng tối đa trên màn hình lớn (px; mặc định 396)
+  //   - maxViewportWidthPct: giới hạn chiều rộng tối đa theo % màn hình (hữu ích trên điện thoại; mặc định 88)
+  //   - maxViewportHeightPct: giới hạn chiều cao tối đa theo % màn hình để không bị tràn dọc (mặc định 78)
+  //   - aspectRatio: tỉ lệ rộng / cao của tấm thẻ (mặc định '370 / 478')
+  scale: 1.0,
+  maxWidthPx: 396,
+  maxViewportWidthPct: 88,
+  maxViewportHeightPct: 78,
+  aspectRatio: '370 / 478',
   // Tốc độ bay ra của 7 tấm thẻ trong không gian EXPLODE (càng nhỏ bay càng chậm & êm; cũ: 7.2 -> mới: 2.2)
   flyOutSpeed: 2.2,
   // Thời gian tấm thẻ bay phóng từ vị trí bấm ra giữa màn hình khi mở thẻ (giây; mặc định 1.5s)

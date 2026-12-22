@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   APP_STATES,
+  CARD_CONFIG,
   GESTURES,
   HAND_CONFIG,
   TREE_CONFIG,
@@ -49,6 +50,30 @@ function applyTypographyConfig() {
   for (const [cssVar, val] of Object.entries(map)) {
     if (val !== undefined && val !== null && String(val).length > 0) {
       rootStyle.setProperty(cssVar, String(val));
+    }
+  }
+
+  // Opened 3D card dimensions from CARD_CONFIG
+  if (typeof CARD_CONFIG.scale === 'number' && CARD_CONFIG.scale > 0) {
+    rootStyle.setProperty('--card-open-scale', String(CARD_CONFIG.scale));
+  }
+  if (typeof CARD_CONFIG.maxWidthPx === 'number' && CARD_CONFIG.maxWidthPx > 0) {
+    rootStyle.setProperty('--card-max-px', `${CARD_CONFIG.maxWidthPx}px`);
+  }
+  if (typeof CARD_CONFIG.maxViewportWidthPct === 'number' && CARD_CONFIG.maxViewportWidthPct > 0) {
+    rootStyle.setProperty('--card-max-vw', `${CARD_CONFIG.maxViewportWidthPct}vw`);
+  }
+  if (typeof CARD_CONFIG.maxViewportHeightPct === 'number' && CARD_CONFIG.maxViewportHeightPct > 0) {
+    rootStyle.setProperty('--card-max-vh', `${CARD_CONFIG.maxViewportHeightPct}dvh`);
+  }
+  if (CARD_CONFIG.aspectRatio) {
+    const ratioStr = String(CARD_CONFIG.aspectRatio).trim();
+    rootStyle.setProperty('--card-aspect-ratio', ratioStr);
+    const parts = ratioStr.split('/').map((n) => Number(n.trim()));
+    if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) {
+      rootStyle.setProperty('--card-aspect-num', (parts[0] / parts[1]).toFixed(6));
+    } else if (parts.length === 1 && parts[0] > 0) {
+      rootStyle.setProperty('--card-aspect-num', parts[0].toFixed(6));
     }
   }
 }
