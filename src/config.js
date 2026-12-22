@@ -525,10 +525,10 @@ export const SNOW_GIRL_2D_CONFIG = {
   particleCount: 28000,
   // Tự động lọc bỏ các dòng chữ nền thừa ở 4 góc/mép ngoài để giữ trọn chân dung cô gái
   maskBackgroundText: true,
-  // Vị trí & kích thước trên màn hình máy tính (ngang)
-  landscape: { x: -3.45, yOffset: 0.18, z: 0.95, height: 3.95 },
+  // Vị trí & kích thước trên màn hình máy tính (ngang) — phóng to để 28.000 hạt thưa thoáng, bay bổng hơn
+  landscape: { x: -3.55, yOffset: -0.05, z: 0.95, height: 5.35 },
   // Vị trí & kích thước trên điện thoại (dọc)
-  portrait: { x: -1.48, yOffset: 0.24, z: 1.05, height: 2.15 },
+  portrait: { x: -1.62, yOffset: 0.12, z: 1.05, height: 2.75 },
   // Lật ngang nhân vật (true = quay mặt sang hướng ngược lại)
   flipX: false,
   // Độ sáng/rõ tổng thể của đám mây hạt (0.0 – 1.2)
