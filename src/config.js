@@ -197,8 +197,9 @@ export const CARD_CONFIG = {
 
 /**
  * Cấu hình kiểu chữ (font) cho toàn bộ project và kích cỡ chữ bên trong tấm thẻ Polaroid.
- * Các font đã nạp sẵn trong index.html bạn có thể đổi dùng ngay:
- *   - "'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive" (chữ viết tay mềm mại — mặc định)
+ * Các font đã nạp sẵn bạn có thể đổi dùng ngay:
+ *   - "'MTD Daytonia', 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive" (chữ viết tay Việt hóa — mặc định)
+ *   - "'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive" (chữ viết tay mềm mại)
  *   - "'Cormorant Garamond', serif" (chữ serif cổ điển sang trọng, hỗ trợ tiếng Việt đẹp)
  *   - "'Playfair Display', serif" (tiêu đề serif thanh lịch)
  *   - "'Great Vibes', cursive" (chữ ký nghệ thuật)
@@ -206,14 +207,14 @@ export const CARD_CONFIG = {
  */
 export const TYPOGRAPHY_CONFIG = {
   // Kiểu chữ áp dụng đồng bộ cho toàn bộ project (HUD, lời nhắn, nút bấm, khung ảnh 3D và tấm thẻ)
-  fontFamily: "'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive",
+  fontFamily: "'MTD Daytonia', 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive",
 
   // Kích cỡ các thành phần chữ bên trong tấm thẻ Polaroid 3D & khung ảnh bay
   card: {
     // Tiêu đề mặt trước tấm thẻ (VD: "A Little Warmth, just for dqn")
     frontTitleSize: 'clamp(1.38rem, 3.05vmin, 1.82rem)',
     // Dòng số thứ tự / ngày ở mặt trước (VD: "No. 01 · 01 / 07")
-    frontDateSize: '1.05rem',
+    frontDateSize: '1.05rem',  
     // Dòng tiêu đề nhỏ trên đầu mặt sau (VD: "Letter 01 / 07")
     backKickerSize: '1.12rem',
     // Tiêu đề bức thư ở mặt sau (VD: "01. A Little Warmth, just for dqn")
