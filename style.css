@@ -345,13 +345,18 @@ body {
   font-family: var(--font-project);
   font-style: normal;
   font-weight: 400;
-  font-size: clamp(1.48rem, 2.15vw, 2.05rem);
+  font-size: clamp(1.62rem, 2.35vw, 2.24rem);
   line-height: 1.42;
-  letter-spacing: 0.015em;
-  color: #fff5e2;
+  letter-spacing: 0.018em;
+  color: #fff2a6;
+  -webkit-text-stroke: 0.65px rgba(224, 24, 46, 0.94);
+  paint-order: stroke fill;
   text-shadow:
-    0 3px 20px rgba(6, 12, 29, 0.95),
-    0 0 18px rgba(246, 214, 148, 0.32);
+    0 0 2px rgba(238, 28, 52, 0.98),
+    0 0 9px rgba(216, 22, 44, 0.72),
+    0 0 18px rgba(255, 214, 102, 0.72),
+    0 0 32px rgba(255, 194, 78, 0.45),
+    0 3px 16px rgba(6, 12, 29, 0.95);
 }
 
 .story-line {
@@ -359,20 +364,29 @@ body {
 }
 
 .story-rule {
-  width: 58px;
-  height: 1px;
+  width: 72px;
+  height: 1.5px;
   margin-top: 16px;
   margin-bottom: 10px;
-  background: linear-gradient(90deg, rgba(244, 214, 148, 0.85), rgba(244, 214, 148, 0.1));
+  background: linear-gradient(90deg, #ffe284, rgba(255, 214, 102, 0.2));
+  box-shadow:
+    0 0 6px rgba(226, 28, 50, 0.75),
+    0 0 12px rgba(255, 210, 96, 0.55);
 }
 
 .story-subline {
   font-family: var(--font-project);
-  font-size: clamp(1.05rem, 1.55vw, 1.36rem);
+  font-size: clamp(1.18rem, 1.72vw, 1.52rem);
   font-weight: 400;
   letter-spacing: 0.04em;
-  color: rgba(248, 226, 178, 0.90);
-  text-shadow: 0 2px 12px rgba(6, 12, 29, 0.92);
+  color: #ffea94;
+  -webkit-text-stroke: 0.5px rgba(220, 26, 48, 0.90);
+  paint-order: stroke fill;
+  text-shadow:
+    0 0 2px rgba(236, 28, 50, 0.95),
+    0 0 8px rgba(212, 22, 44, 0.65),
+    0 0 16px rgba(255, 212, 98, 0.62),
+    0 2px 12px rgba(6, 12, 29, 0.92);
 }
 
 /* Layer 3: Controls & On-Demand Camera Preview */

@@ -507,8 +507,31 @@ export const VILLAGE_CONFIG = {
 };
 
 export const SILHOUETTE_CONFIG = {
-  // Đường dẫn ảnh PNG nền trong suốt để lấy mẫu điểm ảnh tạo cô gái hạt
+  // Đường dẫn ảnh PNG nền trong suốt (giữ tương thích cũ)
   imageUrl: '/public/silhouette.png',
-  // Tổng số hạt vàng kem tạo hình cô gái quay nhìn cây
   particleCount: 5200,
+};
+
+/**
+ * Cấu hình riêng cho Actor 2D cô gái ở trang 4 (SNOW) — tách biệt hoàn toàn để dễ chỉnh sửa
+ * mà không ảnh hưởng tới cây thông, nền tuyết hay giao diện chữ.
+ */
+export const SNOW_GIRL_2D_CONFIG = {
+  // Bật/tắt nhân vật cô gái 2D ở trang 4
+  enabled: true,
+  // Đường dẫn ảnh 2D PNG nền trong suốt (VD: '/public/silhouette.png' hoặc '/public/girl.png');
+  // nếu chưa có file ảnh thì tự hiển thị hình minh họa 2D vẽ sẵn
+  imageUrl: '/public/silhouette.png',
+  // Vị trí & kích thước trên màn hình máy tính (ngang)
+  landscape: { x: -3.55, yOffset: 0.02, z: 0.85, height: 3.15 },
+  // Vị trí & kích thước trên điện thoại (dọc)
+  portrait: { x: -1.45, yOffset: 0.02, z: 1.05, height: 2.35 },
+  // Lật ngang nhân vật (true = quay mặt sang hướng ngược lại)
+  flipX: false,
+  // Độ rõ tổng thể (0.0 – 1.0)
+  opacity: 0.96,
+  // Biên độ đung đưa nhẹ theo gió tuyết (rad; đặt 0 để đứng yên)
+  swayAmplitude: 0.024,
+  // Tốc độ nhịp đung đưa
+  swaySpeed: 1.35,
 };

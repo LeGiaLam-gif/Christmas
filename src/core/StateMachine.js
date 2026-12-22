@@ -234,11 +234,9 @@ export class StateMachine {
       this.snowTime = 0;
       this.selectedPhotoIndex = -1;
       this.isUserRotating = false;
-      // Stop tree rotation cleanly so the tree stands firm & serene on the wide snow ground
-      this.targetRotY = this.rotY;
       this.targetRotX = 0;
       if (reduced) {
-        // Under prefers-reduced-motion: girl fades in already formed (no particle flight)
+        // Under prefers-reduced-motion: girl fades in already formed
         this._from.girlConverge = 1.0;
         this.girlConverge = 1.0;
       }
@@ -340,14 +338,21 @@ export class StateMachine {
       this._isStagedSnowTransition = false;
     }
 
-    // Gentle idle spin in FROST & TREE (60s/rev so live island rotates behind frosted glass); stops in SNOW
+    // Gentle idle spin in FROST, TREE & SNOW (60s/rev so tree rotates smoothly around its trunk axis)
     if (!this.isUserRotating && !this.isTransitioning) {
-      if (this.state === APP_STATES.TREE || this.state === APP_STATES.FROST) {
+      if (
+        this.state === APP_STATES.TREE ||
+        this.state === APP_STATES.FROST ||
+        this.state === APP_STATES.SNOW
+      ) {
         const autoSpinSpeed = ((Math.PI * 2.0) / 60.0) * autoSpinMultiplier;
         this.targetRotY += dt * autoSpinSpeed;
-        this.targetRotX = damp(this.targetRotX, 0, 2.5, dt);
-      } else if (this.state === APP_STATES.SNOW) {
-        this.targetRotX = damp(this.targetRotX, 0, 4.0, dt);
+        this.targetRotX = damp(
+          this.targetRotX,
+          0,
+          this.state === APP_STATES.SNOW ? 4.0 : 2.5,
+          dt
+        );
       }
     } else if (this.state === APP_STATES.SNOW) {
       this.targetRotX = damp(this.targetRotX, 0, 4.0, dt);

@@ -19,7 +19,7 @@ import { GestureClassifier } from './systems/GestureClassifier.js';
 import { InputFallback } from './systems/InputFallback.js';
 import { ChristmasTree } from './actors/ChristmasTree.js';
 import { PolaroidGallery } from './actors/PolaroidGallery.js';
-import { PointCloudCharacters } from './actors/PointCloudCharacters.js';
+import { SnowGirl2D } from './actors/SnowGirl2D.js';
 import { Starfield } from './layers/Starfield.js';
 import { SnowIsland } from './layers/SnowIsland.js';
 import { SnowSystem, getWideSnowHeight } from './layers/SnowSystem.js';
@@ -199,7 +199,7 @@ class ChristmasExperienceApp {
         treeVisible: this.christmasTree.group.visible,
         islandVisible: this.snowIsland.group.visible,
         ringsVisible: this.snowIsland.ringsGroup.visible,
-        girlVisible: this.pointCloudCharacters.group.visible,
+        girlVisible: this.snowGirl2D.group.visible,
         villageVisible: this.distantVillage.group.visible,
         activePhotoIndex: this.polaroidGallery.activeIndex,
         rotY: Number(this.stateMachine.rotY.toFixed(4)),
@@ -279,7 +279,7 @@ class ChristmasExperienceApp {
       this.starfield.onResize();
       this.snowSystem.onResize();
       this.distantVillage.onResize();
-      this.pointCloudCharacters.onResize(this.sceneManager.getLegacyCamera());
+      this.snowGirl2D.onResize(this.sceneManager.getLegacyCamera());
       if (this.frostController) {
         this.frostController.resize(w, h);
       }
@@ -330,16 +330,16 @@ class ChristmasExperienceApp {
       this.snowIsland.ringsGroup,
     ]);
 
-    // SNOW landscape layers & actors (wide snow plain, distant village hills/pines/cottages/smoke & cream-gold particle girl)
+    // SNOW landscape layers & standalone 2D girl actor (wide snow plain, distant village & SnowGirl2D)
     this.snowSystem = new SnowSystem();
     this.distantVillage = new DistantVillage();
-    this.pointCloudCharacters = new PointCloudCharacters();
-    this.pointCloudCharacters.updateLayout(this.sceneManager.getLegacyCamera());
+    this.snowGirl2D = new SnowGirl2D();
+    this.snowGirl2D.updateLayout(this.sceneManager.getLegacyCamera());
 
     scene.add(
       this.snowSystem.group,
       this.distantVillage.group,
-      this.pointCloudCharacters.group
+      this.snowGirl2D.group
     );
   }
 
@@ -740,7 +740,7 @@ class ChristmasExperienceApp {
       this.elapsedTime,
       this.stateMachine.landscapeBlend
     );
-    this.pointCloudCharacters.update(
+    this.snowGirl2D.update(
       this.elapsedTime,
       this.stateMachine.girlConverge,
       this.stateMachine.girlOpacity,
