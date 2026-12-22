@@ -1,18 +1,21 @@
 import * as THREE from 'three';
 import { SNOW_CONFIG, SNOW_GIRL_2D_CONFIG } from '../config.js';
 
-const PORTRAIT_PARTICLE_VERTEX = /* glsl */ `
+const GIRL_VERTEX_SHADER = /* glsl */ `
   attribute vec3 aStartPos;
   attribute vec3 aTargetPos;
   attribute vec3 aColor;
   attribute float aSize;
   attribute float aAlphaWeight;
+  attribute float aSwayWeight;
   attribute float aRandom;
 
   uniform float uConverge;
   uniform float uOpacity;
   uniform float uTime;
   uniform float uPixelRatio;
+  uniform float uSwayAmp;
+  uniform float uSwaySpeed;
   uniform float uReducedMotion;
 
   varying vec3 vColor;
@@ -24,30 +27,37 @@ const PORTRAIT_PARTICLE_VERTEX = /* glsl */ `
 
     vec3 pos = mix(aStartPos, aTargetPos, eased);
 
-    // Gentle stardust swirl only during the entrance convergence
-    float swirl = (1.0 - eased) * 1.35 * (0.35 + aRandom);
+    // Gentle stardust swirl while gathering into her standing silhouette
+    float swirl = (1.0 - eased) * 1.45 * (0.35 + aRandom);
     float cs = cos(swirl);
     float sn = sin(swirl);
-    pos.xy = mat2(cs, -sn, sn, cs) * pos.xy;
+    pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;
 
-    // Subtle living stardust micro-shimmer once settled (keeps portrait facial features razor-sharp)
+    // Delicate winter breeze animating her flowing hair & dress hem (zero sway under reduced-motion)
     float motion = 1.0 - uReducedMotion;
-    float micro = (0.0025 + (1.0 - eased) * 0.08) * motion;
-    pos.x += sin(uTime * 1.35 + aRandom * 18.0 + pos.y * 2.5) * micro;
-    pos.y += cos(uTime * 1.15 + aRandom * 14.0 + pos.x * 2.5) * micro;
+    float wave = sin(uTime * uSwaySpeed - pos.y * 4.2 + aRandom * 2.2);
+    float secondary = cos(uTime * (uSwaySpeed * 0.72) + pos.y * 3.1 + aRandom * 3.4);
+    float sway = aSwayWeight * eased * uSwayAmp * motion;
+    pos.x -= (0.35 + 0.65 * wave) * sway;
+    pos.y += secondary * sway * 0.16;
+
+    // Subtle organic sparkle breathing
+    float drift = (0.002 + (1.0 - eased) * 0.06) * motion;
+    pos.x += sin(uTime * 1.15 + aRandom * 16.0) * drift;
+    pos.y += cos(uTime * 0.95 + aRandom * 13.0) * drift;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float twinkle = 0.88 + 0.16 * sin(uTime * 2.2 + aRandom * 28.0);
+    float twinkle = 0.86 + 0.18 * sin(uTime * 2.3 + aRandom * 26.0);
     vColor = aColor * twinkle;
-    vAlpha = uOpacity * aAlphaWeight * (0.20 + 0.80 * eased);
+    vAlpha = uOpacity * aAlphaWeight * (0.22 + 0.78 * eased);
 
-    gl_PointSize = clamp(aSize * uPixelRatio * (13.8 / max(-mvPosition.z, 2.0)), 1.05, 3.15);
+    gl_PointSize = clamp(aSize * uPixelRatio * (13.2 / max(-mvPosition.z, 2.0)), 1.0, 2.65);
   }
 `;
 
-const PORTRAIT_PARTICLE_FRAGMENT = /* glsl */ `
+const GIRL_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -55,53 +65,33 @@ const PORTRAIT_PARTICLE_FRAGMENT = /* glsl */ `
     float dist = length(gl_PointCoord - vec2(0.5));
     if (dist > 0.5) discard;
 
-    float softDot = smoothstep(0.5, 0.08, dist);
-    gl_FragColor = vec4(vColor, softDot * vAlpha);
+    float glow = smoothstep(0.5, 0.10, dist);
+    gl_FragColor = vec4(vColor, glow * vAlpha);
   }
 `;
 
 /**
- * Masks out the decorative outer-margin "Merry Christmas" text in the reference portrait
- * while preserving 100% of the conical hat (nón lá), hair, face, shoulder, and hand/fan.
+ * Helper to sample a tapered 2D capsule / limb segment with soft organic depth.
  */
-function isInsidePortraitMask(nx, ny) {
-  // Bottom margin text ("Merry Christmas" below portrait base)
-  if (ny > 0.882) return false;
-  // Top margin above conical hat apex
-  if (ny < 0.055) return false;
-
-  // Top-left diagonal above left slope of nón lá: from (0.17, 0.34) to (0.54, 0.055)
-  if (nx < 0.54) {
-    const leftHatLineY = 0.34 - ((nx - 0.17) / (0.54 - 0.17)) * (0.34 - 0.055);
-    if (ny < leftHatLineY - 0.015) return false;
-  }
-
-  // Top-right diagonal above right slope of nón lá: from (0.54, 0.055) to (0.96, 0.25)
-  if (nx >= 0.54) {
-    const rightHatLineY = 0.055 + ((nx - 0.54) / (0.96 - 0.54)) * (0.25 - 0.055);
-    if (ny < rightHatLineY - 0.015) return false;
-  }
-
-  // Far-left margin above the mini-fan ("Merry Christmas")
-  if (nx < 0.19 && ny < 0.55) return false;
-  if (nx < 0.255 && ny > 0.41 && ny < 0.545) return false;
-
-  // Far-left lower margin next to hand ("Merry")
-  if (nx < 0.135 && ny > 0.65) return false;
-
-  // Far-right mid-margin between hat right edge and shoulder ("Merry Christmas")
-  if (nx > 0.815 && ny > 0.41 && ny < 0.545) return false;
-  // Far-right below shoulder edge
-  if (nx > 0.935 && ny > 0.54) return false;
-
-  return true;
+function sampleSegment(x0, y0, x1, y1, r0, r1) {
+  const t = Math.random();
+  const cx = x0 + (x1 - x0) * t;
+  const cy = y0 + (y1 - y0) * t;
+  const r = (r0 + (r1 - r0) * t) * Math.sqrt(Math.random());
+  const a = Math.random() * Math.PI * 2;
+  return {
+    x: cx + Math.cos(a) * r,
+    y: cy + Math.sin(a) * r * 0.45,
+    z: (Math.random() - 0.5) * 0.04,
+    t,
+  };
 }
 
 /**
- * Standalone 2D Particle-Extracted Girl Actor for Page 4 (SNOW).
- * Extracts luminous cream-gold / champagne-white particles directly from the reference image
- * (`SNOW_GIRL_2D_CONFIG.imageUrl`), keeping her completely decoupled so you can edit or swap
- * the portrait independently without affecting any other part of the scene.
+ * Standalone 2D/2.5D Particle Actor for Page 4 (SNOW):
+ * A delicate standing girl wearing a Vietnamese conical hat (nón lá), gazing gently up
+ * toward the spinning Christmas tree right beside her (~15,000 cream-gold stardust particles).
+ * Fully decoupled so she can be tuned or replaced without affecting any other part of the page.
  */
 export class SnowGirl2D {
   constructor() {
@@ -109,21 +99,20 @@ export class SnowGirl2D {
     this.group.name = 'SnowGirl2DActor';
     this.group.visible = false;
 
-    this.usingImageAsset = false;
-    this.particleCount = 0;
-    this._aspect = 1.0;
-    this._baseHeight = SNOW_GIRL_2D_CONFIG.landscape?.height ?? 3.95;
+    this.particleCount = Math.max(3000, Number(SNOW_GIRL_2D_CONFIG.particleCount) || 15000);
+    this._baseHeight = SNOW_GIRL_2D_CONFIG.landscape?.height ?? 2.38;
     this._baseGroundY = SNOW_CONFIG.groundY;
 
-    this.points = null;
     this.material = new THREE.ShaderMaterial({
-      vertexShader: PORTRAIT_PARTICLE_VERTEX,
-      fragmentShader: PORTRAIT_PARTICLE_FRAGMENT,
+      vertexShader: GIRL_VERTEX_SHADER,
+      fragmentShader: GIRL_FRAGMENT_SHADER,
       uniforms: {
         uConverge: { value: 0 },
         uOpacity: { value: 0 },
         uTime: { value: 0 },
         uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        uSwayAmp: { value: SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.032 },
+        uSwaySpeed: { value: SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.25 },
         uReducedMotion: { value: 0 },
       },
       transparent: true,
@@ -131,143 +120,18 @@ export class SnowGirl2D {
       blending: THREE.NormalBlending,
     });
 
-    this.setImage(SNOW_GIRL_2D_CONFIG.imageUrl);
+    this.points = null;
+    this._buildStandingNonLaGirl();
   }
 
   /**
-   * Public API: loads an image (dark-ink-on-light-paper OR transparent PNG) and extracts
-   * a high-definition 2D luminous particle portrait into `this.points`.
+   * Generates 15,000 normalized particles (y in [0, 1], feet at y = 0, nón lá apex at y = 1.0)
+   * depicting a slender girl wearing a Vietnamese nón lá standing in 3/4 profile facing right
+   * toward the Christmas tree.
    */
-  setImage(url) {
-    if (!url || typeof Image === 'undefined') return;
-
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        this._buildParticlesFromImage(img);
-        this.usingImageAsset = true;
-      }
-    };
-    img.onerror = () => {
-      // Silently ignore if custom path is temporarily unavailable
-    };
-    img.src = url;
-  }
-
-  _buildParticlesFromImage(img) {
-    const sampleSize = 360;
-    const aspect = img.naturalWidth / img.naturalHeight;
-    const cw = aspect >= 1 ? sampleSize : Math.max(64, Math.round(sampleSize * aspect));
-    const ch = aspect >= 1 ? Math.max(64, Math.round(sampleSize / aspect)) : sampleSize;
-
-    const canvas = document.createElement('canvas');
-    canvas.width = cw;
-    canvas.height = ch;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0, cw, ch);
-    const { data } = ctx.getImageData(0, 0, cw, ch);
-
-    // Detect if image has meaningful transparency (PNG cutout) vs light-paper ink illustration (JPG)
-    let transparentPixels = 0;
-    for (let i = 3; i < data.length; i += 16) {
-      if (data[i] < 200) transparentPixels++;
-    }
-    const isTransparentCutout = transparentPixels > (cw * ch) / 40;
-
-    // Estimate paper background luminance from the 4 corners for ink-on-paper extraction
-    const cornerLum = (px, py) => {
-      const idx = (py * cw + px) * 4;
-      return (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
-    };
-    const paperLum = Math.max(
-      0.78,
-      (cornerLum(2, 2) + cornerLum(cw - 3, 2) + cornerLum(2, ch - 3) + cornerLum(cw - 3, ch - 3)) * 0.25
-    );
-
-    const maskText = Boolean(SNOW_GIRL_2D_CONFIG.maskBackgroundText);
-
-    // Precompute per-pixel ink & edge contrast + tight bounding box of the extracted subject
-    const rawInks = new Float32Array(cw * ch);
-    const weights = new Float32Array(cw * ch);
-    const inks = new Float32Array(cw * ch);
-    const edges = new Float32Array(cw * ch);
-    let totalWeight = 0;
-    let minX = cw;
-    let maxX = 0;
-    let minY = ch;
-    let maxY = 0;
-
-    for (let y = 0; y < ch; y++) {
-      const ny = y / (ch - 1);
-      for (let x = 0; x < cw; x++) {
-        const nx = x / (cw - 1);
-        if (maskText && !isInsidePortraitMask(nx, ny)) continue;
-
-        const idx = (y * cw + x) * 4;
-        const alpha = data[idx + 3] / 255;
-        if (alpha < 0.12) continue;
-
-        const lum = (0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2]) / 255;
-        let ink = 0;
-        if (isTransparentCutout) {
-          ink = alpha * (0.35 + 0.65 * (1.0 - lum * 0.5));
-        } else {
-          ink = Math.max(0, (paperLum - lum) / paperLum);
-        }
-
-        const bottomFade = ny > 0.82 ? Math.max(0, 1.0 - (ny - 0.82) / 0.065) : 1.0;
-        rawInks[y * cw + x] = ink * bottomFade;
-      }
-    }
-
-    // Second pass: compute local edge gradient so eyes, lashes, lips, hair strands & nón lá weave pop crisply
-    // without letting solid dark hair overpower delicate facial shading
-    for (let y = 1; y < ch - 1; y++) {
-      for (let x = 1; x < cw - 1; x++) {
-        const flat = y * cw + x;
-        const effectiveInk = rawInks[flat];
-        if (effectiveInk < 0.045) continue;
-
-        const gx = rawInks[flat + 1] - rawInks[flat - 1];
-        const gy = rawInks[flat + cw] - rawInks[flat - cw];
-        const edgeMag = Math.min(1.0, Math.hypot(gx, gy) * 2.4);
-
-        // Sub-linear ink weight lifts subtle cheek/nose/hat shading while edgeMag sharpens line-art detail
-        const w = Math.pow(effectiveInk, 0.56) * 0.52 + edgeMag * 0.85;
-        inks[flat] = effectiveInk;
-        edges[flat] = edgeMag;
-        weights[flat] = w;
-        totalWeight += w;
-
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-
-    canvas.width = 0;
-    canvas.height = 0;
-
-    if (totalWeight <= 0 || maxX <= minX || maxY <= minY) return;
-
-    // Build cumulative distribution (CDF) for fast, exact importance sampling proportional to ink density
-    const activeIndices = [];
-    const cdf = [];
-    let acc = 0;
-    for (let i = 0; i < weights.length; i++) {
-      if (weights[i] > 0) {
-        acc += weights[i];
-        activeIndices.push(i);
-        cdf.push(acc);
-      }
-    }
-
-    const count = Math.max(4000, Number(SNOW_GIRL_2D_CONFIG.particleCount) || 28000);
-    const boxW = Math.max(1, maxX - minX);
-    const boxH = Math.max(1, maxY - minY);
-    this._aspect = boxW / boxH;
+  _buildStandingNonLaGirl() {
+    const count = this.particleCount;
+    const flipSign = SNOW_GIRL_2D_CONFIG.flipX ? -1 : 1;
 
     const positions = new Float32Array(count * 3);
     const startPositions = new Float32Array(count * 3);
@@ -275,47 +139,193 @@ export class SnowGirl2D {
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     const alphaWeights = new Float32Array(count);
+    const swayWeights = new Float32Array(count);
     const randoms = new Float32Array(count);
 
-    // Palette: luminous warm white for crisp eye/hair highlights -> rich champagne gold -> soft honey amber
-    const colHighlight = new THREE.Color(0xfff9e8);
-    const colGold = new THREE.Color(0xffdf88);
-    const colWarmAmber = new THREE.Color(0xdba24c);
+    // Warm cream-gold palette catching warm light from the Christmas tree on her right side
+    const colTreeRim = new THREE.Color(0xfff9e6);
+    const colGold = new THREE.Color(0xf8d786);
+    const colWarmAmber = new THREE.Color(0xcf9446);
     const tmpCol = new THREE.Color();
 
-    const flipSign = SNOW_GIRL_2D_CONFIG.flipX ? -1 : 1;
+    // Tilted nón lá parameters (slightly tilted back as she looks up toward the tree star on the right)
+    const hatApexX = -0.028;
+    const hatApexY = 1.0;
+    const hatCenterX = 0.008;
+    const hatCenterY = 0.872;
+    const hatHalfW = 0.215; // unmistakable graceful nón lá brim width
+    const hatTilt = -0.17; // tilts slightly back to left so her face looks up-right at the tree
+    const cosT = Math.cos(hatTilt);
+    const sinT = Math.sin(hatTilt);
+
+    const rotHat = (lx, ly) => ({
+      x: hatCenterX + lx * cosT - ly * sinT,
+      y: hatCenterY + lx * sinT + ly * cosT,
+    });
 
     for (let i = 0; i < count; i++) {
-      // Binary search CDF for weighted pixel selection
-      const targetVal = Math.random() * acc;
-      let lo = 0;
-      let hi = cdf.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (cdf[mid] < targetVal) lo = mid + 1;
-        else hi = mid;
+      const r = Math.random();
+      let x = 0;
+      let y = 0;
+      let z = (Math.random() - 0.5) * 0.04;
+      let sway = 0;
+      let brightBoost = 0;
+      let sizeBase = 1.25;
+      let alphaBase = 0.72;
+
+      if (r < 0.25) {
+        // 1. NÓN LÁ (Vietnamese conical hat): crisp cone, bamboo ribs, concentric rings & glowing rim
+        const sub = Math.random();
+        if (sub < 0.24) {
+          // Bright luminous outer brim ellipse (front + back rim)
+          const ang = Math.random() * Math.PI * 2;
+          const lx = Math.cos(ang) * hatHalfW;
+          const ly = Math.sin(ang) * 0.026;
+          const p = rotHat(lx, ly);
+          x = p.x + (Math.random() - 0.5) * 0.006;
+          y = p.y + (Math.random() - 0.5) * 0.005;
+          z = Math.sin(ang) * 0.03;
+          brightBoost = 0.45;
+          sizeBase = 1.45;
+          alphaBase = 0.92;
+        } else if (sub < 0.46) {
+          // Concentric bamboo rings (vành nón) across the cone slope
+          const ringIdx = 1 + Math.floor(Math.random() * 5);
+          const u = ringIdx / 6.0; // 0 = apex, 1 = brim
+          const ang = Math.random() * Math.PI * 2;
+          const rad = hatHalfW * u;
+          const lx = Math.cos(ang) * rad;
+          const ly = (1.0 - u) * 0.132 + Math.sin(ang) * 0.022 * u;
+          const p = rotHat(lx, ly);
+          x = p.x;
+          y = p.y;
+          z = Math.sin(ang) * 0.025 * u;
+          brightBoost = 0.22;
+          sizeBase = 1.2;
+          alphaBase = 0.82;
+        } else {
+          // Filled conical hat surface (with subtle radial rib emphasis)
+          const u = Math.sqrt(Math.random());
+          const ang = Math.random() * Math.PI * 2;
+          const rad = hatHalfW * u;
+          const lx = Math.cos(ang) * rad;
+          const ly = (1.0 - u) * 0.132 + Math.sin(ang) * 0.024 * u;
+          const p = rotHat(lx, ly);
+          x = p.x + (Math.random() - 0.5) * 0.005;
+          y = p.y + (Math.random() - 0.5) * 0.004;
+          z = Math.sin(ang) * 0.028 * u;
+          // Brighter on right slope facing the Christmas tree
+          brightBoost = Math.max(0, Math.cos(ang)) * 0.28 + (1.0 - u) * 0.15;
+          sizeBase = 1.15;
+          alphaBase = 0.64;
+        }
+        // Subtle silk chin-strap (quai nón) for ~5% of hat particles
+        if (sub > 0.94) {
+          const t = Math.random();
+          x = 0.015 + Math.sin(t * Math.PI) * 0.022 + (Math.random() - 0.5) * 0.004;
+          y = 0.77 + t * 0.095;
+          brightBoost = 0.35;
+          alphaBase = 0.85;
+        }
+      } else if (r < 0.33) {
+        // 2. Head & delicate upturned profile gazing toward the tree
+        const ang = Math.random() * Math.PI * 2;
+        const rad = Math.sqrt(Math.random());
+        const edge = Math.random() < 0.32 ? 0.92 + Math.random() * 0.08 : rad;
+        x = 0.022 + Math.cos(ang) * 0.044 * edge;
+        y = 0.825 + Math.sin(ang) * 0.048 * edge;
+        brightBoost = Math.max(0, Math.cos(ang)) * 0.35;
+        sizeBase = 1.2;
+        alphaBase = 0.78;
+      } else if (r < 0.48) {
+        // 3. Long hair flowing gently backward to the left in the winter breeze
+        const t = Math.random(); // 0 = under nón lá, 1 = wind-swept tips
+        const strand = (Math.random() - 0.5) * 0.055;
+        const curveX = -0.012 - t * 0.135 - Math.pow(t, 1.7) * 0.055 + strand * (0.4 + t * 0.9);
+        const curveY = 0.84 - t * 0.255 + Math.sin(t * 3.6 + strand * 14) * 0.018;
+        x = curveX;
+        y = curveY;
+        sway = 0.25 + t * 0.95;
+        brightBoost = (1.0 - t) * 0.18;
+        sizeBase = 1.1 + (1.0 - t) * 0.25;
+        alphaBase = 0.76 * (1.0 - t * 0.38);
+      } else if (r < 0.62) {
+        // 4. Neck, graceful shoulders & slender upper torso / winter coat
+        const t = Math.random(); // 0 = waist (0.52), 1 = neck/collar (0.78)
+        y = 0.52 + t * 0.26;
+        const halfW = t > 0.88
+          ? 0.018
+          : 0.036 + Math.sin(t * Math.PI) * 0.024;
+        const side = (Math.random() * 2 - 1);
+        // Emphasize silhouette rim for crisp figure readability
+        const spread = Math.random() < 0.3 ? Math.sign(side) * (0.82 + Math.random() * 0.18) : side;
+        x = 0.008 + spread * halfW + (t - 0.5) * 0.015;
+        sway = (1.0 - t) * 0.15;
+        brightBoost = spread > 0.3 ? 0.32 : 0.0;
+        sizeBase = 1.22;
+        alphaBase = 0.76;
+      } else if (r < 0.70) {
+        // 5. Delicate arm: front hand gently raised touching the brim of her nón lá / holding scarf
+        if (Math.random() < 0.68) {
+          // Right arm raised gracefully toward nón lá front brim
+          const upper = Math.random() < 0.48;
+          const p = upper
+            ? sampleSegment(0.035, 0.715, 0.095, 0.69, 0.016, 0.013)
+            : sampleSegment(0.095, 0.69, 0.145, 0.825, 0.013, 0.010);
+          x = p.x;
+          y = p.y;
+          z = p.z;
+          brightBoost = 0.34;
+          sizeBase = 1.22;
+          alphaBase = 0.82;
+        } else {
+          // Left arm resting softly along her coat
+          const p = sampleSegment(-0.028, 0.71, -0.055, 0.54, 0.016, 0.012);
+          x = p.x;
+          y = p.y;
+          z = p.z;
+          sway = 0.15;
+          sizeBase = 1.15;
+          alphaBase = 0.68;
+        }
+      } else if (r < 0.92) {
+        // 6. Flowing winter dress / long áo dài skirt billowing gently to the left
+        const t = Math.random(); // 0 = waist (0.53), 1 = hem (0.10)
+        y = 0.53 - t * 0.43;
+        const leftFlare = -0.042 - Math.pow(t, 1.28) * 0.175;
+        const rightEdge = 0.042 + Math.pow(t, 1.15) * 0.052;
+        const u = Math.random();
+        // Slightly denser along front edge & flowing hem
+        const biasedU = Math.random() < 0.22 ? (Math.random() < 0.5 ? u * 0.14 : 1.0 - u * 0.14) : u;
+        x = leftFlare + (rightEdge - leftFlare) * biasedU;
+        // Soft curved dress hem
+        y += Math.sin(biasedU * Math.PI) * 0.018 * t;
+        sway = Math.pow(t, 1.15) * (0.35 + (1.0 - biasedU) * 0.75);
+        brightBoost = biasedU > 0.72 ? 0.34 : (1.0 - t) * 0.1;
+        sizeBase = 1.18 + (t > 0.85 ? 0.22 : 0);
+        alphaBase = 0.74 * (1.0 - Math.max(0, (1.0 - biasedU) * t - 0.55) * 0.45);
+      } else {
+        // 7. Slender legs / winter boots grounded cleanly on the snow (y = 0.0 .. 0.12)
+        const legIdx = Math.random() < 0.52 ? 0 : 1;
+        const lx = legIdx === 0 ? -0.018 : 0.024;
+        const p = sampleSegment(lx, 0.13, lx + (legIdx === 0 ? -0.005 : 0.008), 0.005, 0.017, 0.015);
+        x = p.x;
+        y = Math.max(0, p.y);
+        z = p.z;
+        brightBoost = legIdx === 1 ? 0.22 : 0.0;
+        sizeBase = 1.2;
+        alphaBase = 0.80;
       }
 
-      const flatIdx = activeIndices[lo];
-      const px = flatIdx % cw;
-      const py = (flatIdx - px) / cw;
-      const ink = inks[flatIdx];
-      const edge = edges[flatIdx];
-
-      // Sub-pixel jitter prevents visible grid aliasing while preserving fine line clarity
-      const jx = px + (Math.random() - 0.5) * 0.9;
-      const jy = py + (Math.random() - 0.5) * 0.9;
-
-      // Normalized 2D plane coordinates: x in [-0.5 * aspect, +0.5 * aspect], y in [0, 1] (anchored at bottom)
-      const tx = ((jx - minX) / boxW - 0.5) * this._aspect * flipSign;
-      const ty = 1.0 - (jy - minY) / boxH;
-      const tz = (Math.random() - 0.5) * 0.035;
+      const tx = x * flipSign;
+      const ty = y;
+      const tz = z;
 
       // Swirling stardust start position for smooth EXPLODE -> SNOW entrance
       const angle = Math.random() * Math.PI * 2;
-      const spreadR = 0.65 + Math.random() * 1.45;
+      const spreadR = 0.7 + Math.random() * 1.5;
       const sx = tx + Math.cos(angle) * spreadR;
-      const sy = ty + (Math.random() - 0.35) * 1.15;
+      const sy = ty + (Math.random() - 0.3) * 1.1;
       const sz = (Math.random() - 0.5) * 1.6;
 
       const i3 = i * 3;
@@ -331,20 +341,21 @@ export class SnowGirl2D {
       targetPositions[i3 + 1] = ty;
       targetPositions[i3 + 2] = tz;
 
-      // Map ink + edge detail -> warm golden-amber hair/shading with bright champagne-white contour highlights
-      const highlight = Math.min(1, edge * 0.85 + Math.pow(ink, 0.85) * 0.35);
-      if (highlight > 0.58) {
-        tmpCol.copy(colGold).lerp(colHighlight, (highlight - 0.58) / 0.42);
+      // Subtle warm tree-light gradient: brighter champagne-white on right side facing tree
+      const lightFacing = Math.min(1, Math.max(0, 0.32 + (x + 0.16) * 1.35 + brightBoost));
+      if (lightFacing > 0.62) {
+        tmpCol.copy(colGold).lerp(colTreeRim, (lightFacing - 0.62) / 0.38);
       } else {
-        tmpCol.copy(colWarmAmber).lerp(colGold, highlight / 0.58);
+        tmpCol.copy(colWarmAmber).lerp(colGold, lightFacing / 0.62);
       }
 
       colors[i3] = tmpCol.r;
       colors[i3 + 1] = tmpCol.g;
       colors[i3 + 2] = tmpCol.b;
 
-      sizes[i] = 1.05 + highlight * 0.95 + Math.random() * 0.30;
-      alphaWeights[i] = 0.28 + highlight * 0.66;
+      sizes[i] = sizeBase + Math.random() * 0.35;
+      alphaWeights[i] = Math.min(0.96, alphaBase);
+      swayWeights[i] = sway;
       randoms[i] = Math.random();
     }
 
@@ -355,6 +366,7 @@ export class SnowGirl2D {
     geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
     geo.setAttribute('aAlphaWeight', new THREE.BufferAttribute(alphaWeights, 1));
+    geo.setAttribute('aSwayWeight', new THREE.BufferAttribute(swayWeights, 1));
     geo.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
 
     if (this.points) {
@@ -364,7 +376,6 @@ export class SnowGirl2D {
 
     this.points = new THREE.Points(geo, this.material);
     this.points.renderOrder = 3;
-    this.particleCount = count;
     this.group.add(this.points);
     this._applyDimensions();
   }
@@ -372,17 +383,17 @@ export class SnowGirl2D {
   _applyDimensions() {
     if (!this.points) return;
     const h = Math.max(0.5, this._baseHeight);
-    this.points.scale.set(h, h, 1);
+    this.points.scale.set(h, h, h);
   }
 
   /**
-   * Positions the 2D particle portrait cleanly on the left side of Page 4 across desktop & mobile.
+   * Positions the standing girl right beside the spinning Christmas tree on both desktop & mobile.
    */
   updateLayout(camera) {
     const isPortrait = camera.aspect < 0.9;
     const preset = isPortrait
-      ? SNOW_GIRL_2D_CONFIG.portrait || { x: -1.32, yOffset: 0.22, z: 1.05, height: 2.55 }
-      : SNOW_GIRL_2D_CONFIG.landscape || { x: -3.45, yOffset: 0.18, z: 0.95, height: 3.95 };
+      ? SNOW_GIRL_2D_CONFIG.portrait || { x: -0.92, yOffset: 0.02, z: 1.05, height: 1.72 }
+      : SNOW_GIRL_2D_CONFIG.landscape || { x: -0.95, yOffset: 0.02, z: 1.05, height: 2.38 };
 
     this._baseHeight = preset.height;
     this.group.position.set(preset.x, this._baseGroundY + (preset.yOffset || 0), preset.z);
@@ -397,7 +408,7 @@ export class SnowGirl2D {
   }
 
   /**
-   * Updates visibility, convergence swirl, fade-in opacity, and gentle 2D sway in SNOW state.
+   * Updates visibility, convergence swirl, fade-in opacity, and gentle breeze sway in SNOW state.
    */
   update(elapsedTime, converge = 1.0, opacity = 0.0, reducedMotion = false) {
     if (!SNOW_GIRL_2D_CONFIG.enabled || !this.points) {
@@ -405,7 +416,7 @@ export class SnowGirl2D {
       return;
     }
 
-    const maxOp = typeof SNOW_GIRL_2D_CONFIG.opacity === 'number' ? SNOW_GIRL_2D_CONFIG.opacity : 1.0;
+    const maxOp = typeof SNOW_GIRL_2D_CONFIG.opacity === 'number' ? SNOW_GIRL_2D_CONFIG.opacity : 0.96;
     const finalOpacity = Math.max(0, Math.min(1, opacity)) * maxOp;
     this.group.visible = finalOpacity > 0.005;
     if (!this.group.visible) return;
@@ -413,10 +424,8 @@ export class SnowGirl2D {
     this.material.uniforms.uTime.value = elapsedTime;
     this.material.uniforms.uConverge.value = Math.max(0, Math.min(1, converge));
     this.material.uniforms.uOpacity.value = finalOpacity;
+    this.material.uniforms.uSwayAmp.value = SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.032;
+    this.material.uniforms.uSwaySpeed.value = SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.25;
     this.material.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
-
-    const swayAmp = reducedMotion ? 0 : (SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.014);
-    const swaySpeed = SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.15;
-    this.points.rotation.z = swayAmp > 0 ? Math.sin(elapsedTime * swaySpeed) * swayAmp : 0;
   }
 }

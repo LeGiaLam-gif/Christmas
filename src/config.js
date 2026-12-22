@@ -513,28 +513,24 @@ export const SILHOUETTE_CONFIG = {
 };
 
 /**
- * Cấu hình riêng cho Actor 2D cô gái tách hạt ở trang 4 (SNOW) — tách biệt hoàn toàn để dễ chỉnh sửa
- * mà không ảnh hưởng tới cây thông, nền tuyết hay giao diện chữ.
+ * Cấu hình riêng cho Actor 2D cô gái đội nón lá đứng nhìn cây thông ở trang 4 (SNOW).
+ * Tách biệt hoàn toàn để dễ chỉnh vị trí, tỉ lệ hoặc độ sáng mà không ảnh hưởng đến cây thông hay trang.
  */
 export const SNOW_GIRL_2D_CONFIG = {
   // Bật/tắt nhân vật cô gái ở trang 4
   enabled: true,
-  // Đường dẫn ảnh mẫu dùng để tách hạt (hỗ trợ cả ảnh nền trắng nét tối như ảnh chân dung lẫn PNG nền trong suốt)
-  imageUrl: '/public/snow-girl-portrait.jpg',
-  // Tổng số hạt tách từ ảnh mẫu (20.000–32.000 cho độ nét gương mặt & tóc rõ ràng)
-  particleCount: 28000,
-  // Tự động lọc bỏ các dòng chữ nền thừa ở 4 góc/mép ngoài để giữ trọn chân dung cô gái
-  maskBackgroundText: true,
-  // Vị trí & kích thước trên màn hình máy tính (ngang) — phóng to để 28.000 hạt thưa thoáng, bay bổng hơn
-  landscape: { x: -3.55, yOffset: -0.05, z: 0.95, height: 5.35 },
-  // Vị trí & kích thước trên điện thoại (dọc)
-  portrait: { x: -1.62, yOffset: 0.12, z: 1.05, height: 2.75 },
-  // Lật ngang nhân vật (true = quay mặt sang hướng ngược lại)
+  // Số lượng hạt tạo hình cô gái đứng đội nón lá (mặc định 15.000 hạt)
+  particleCount: 15000,
+  // Vị trí & chiều cao trên máy tính (ngang) — cỡ vừa phải, đứng gần bên trái cây thông để hài hòa khung hình
+  landscape: { x: -0.95, yOffset: 0.02, z: 1.05, height: 2.38 },
+  // Vị trí & chiều cao trên điện thoại (dọc)
+  portrait: { x: -0.92, yOffset: 0.02, z: 1.05, height: 1.72 },
+  // Lật ngang nhân vật (true = quay mặt sang trái)
   flipX: false,
   // Độ sáng/rõ tổng thể của đám mây hạt (0.0 – 1.2)
-  opacity: 1.0,
-  // Biên độ đung đưa / nhịp thở nhẹ theo gió tuyết (rad; đặt 0 để đứng yên)
-  swayAmplitude: 0.014,
-  // Tốc độ nhịp đung đưa nhẹ
-  swaySpeed: 1.15,
+  opacity: 0.96,
+  // Biên độ đung đưa nhẹ tóc & tà váy theo gió tuyết (đặt 0 để đứng yên)
+  swayAmplitude: 0.032,
+  // Tốc độ nhịp gió nhẹ
+  swaySpeed: 1.25,
 };
