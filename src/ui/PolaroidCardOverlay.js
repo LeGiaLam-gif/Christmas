@@ -437,6 +437,60 @@ export class PolaroidCardOverlay {
     if (this.backDividerEl) {
       this.backDividerEl.hidden = displaySig.length === 0;
     }
+
+    if (this.isOpen) {
+      this._fitBackTypography();
+    }
+  }
+
+  /**
+   * Automatically scales the back-face title and wish text to fill the available card area
+   * as large and readable as possible without overflowing or clipping (works for any card length & CARD_CONFIG size).
+   */
+  _fitBackTypography() {
+    if (!this.backDisplayEl || !this.backTitleEl || !this.backWishDisplayEl) return;
+    if (this.backDisplayEl.clientHeight <= 20 || this.backDisplayEl.clientWidth <= 20) return;
+
+    let lo = 16;
+    let hi = 46;
+    let best = 20;
+
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) * 0.5;
+      const titlePx = mid * 1.15;
+      this.backWishDisplayEl.style.fontSize = `${mid.toFixed(1)}px`;
+      this.backTitleEl.style.fontSize = `${titlePx.toFixed(1)}px`;
+      if (this.backSigDisplayEl && !this.backSigDisplayEl.hidden) {
+        this.backSigDisplayEl.style.fontSize = `${(mid * 0.96).toFixed(1)}px`;
+      }
+
+      const fitsVertical =
+        this.backDisplayEl.scrollHeight <= this.backDisplayEl.clientHeight + 1 &&
+        this.backWishDisplayEl.scrollHeight <= this.backWishDisplayEl.clientHeight + 1;
+      // Allow slight cursive swash overhang on MTD Daytonia script
+      const fitsHorizontal =
+        this.backWishDisplayEl.scrollWidth <= this.backWishDisplayEl.clientWidth + 14 &&
+        this.backTitleEl.scrollWidth <= this.backTitleEl.clientWidth + 14;
+
+      if (fitsVertical && fitsHorizontal) {
+        best = mid;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+
+    // Apply 95% of max fitting size for clean breathing room inside the gold inner frame
+    const finalWishPx = Math.max(16, best * 0.95);
+    const finalTitlePx = finalWishPx * 1.15;
+    this.backWishDisplayEl.style.fontSize = `${finalWishPx.toFixed(1)}px`;
+    this.backTitleEl.style.fontSize = `${finalTitlePx.toFixed(1)}px`;
+    if (this.backSigDisplayEl && !this.backSigDisplayEl.hidden) {
+      this.backSigDisplayEl.style.fontSize = `${(finalWishPx * 0.96).toFixed(1)}px`;
+    }
+    if (this.backKickerEl) {
+      this.backKickerEl.style.fontSize = `${clamp(finalWishPx * 0.72, 18, 28).toFixed(1)}px`;
+    }
   }
 
   _clearAutoFlipTimer() {
@@ -667,6 +721,12 @@ export class PolaroidCardOverlay {
     }
 
     this._resizeCanvases();
+    this._fitBackTypography();
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        if (this.isOpen) this._fitBackTypography();
+      });
+    }
     this.triggerCelestialBurst(ox, oy);
 
     if (!this._showingFrontPhoto) {
@@ -776,6 +836,10 @@ export class PolaroidCardOverlay {
       this.artCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       this._artCssW = aw;
       this._artCssH = ah;
+    }
+
+    if (this.isOpen) {
+      this._fitBackTypography();
     }
   }
 

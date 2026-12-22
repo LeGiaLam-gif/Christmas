@@ -1140,6 +1140,8 @@ body {
   position: relative;
   z-index: 3;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
