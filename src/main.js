@@ -45,9 +45,6 @@ function applyTypographyConfig() {
     '--card-back-wish-size': c.backWishSize,
     '--card-back-wish-line-height': c.backWishLineHeight,
     '--card-back-sig-size': c.backSignatureSize,
-    '--card-edit-btn-size': c.backEditButtonSize,
-    '--card-wish-input-size': c.backWishInputSize,
-    '--card-sig-input-size': c.backSignatureInputSize,
   };
   for (const [cssVar, val] of Object.entries(map)) {
     if (val !== undefined && val !== null && String(val).length > 0) {

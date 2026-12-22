@@ -212,25 +212,19 @@ export const TYPOGRAPHY_CONFIG = {
   // Kích cỡ các thành phần chữ bên trong tấm thẻ Polaroid 3D & khung ảnh bay
   card: {
     // Tiêu đề mặt trước tấm thẻ (VD: "A Little Warmth, just for dqn")
-    frontTitleSize: 'clamp(1.38rem, 3.05vmin, 1.82rem)',
+    frontTitleSize: 'clamp(1.48rem, 3.25vmin, 1.96rem)',
     // Dòng số thứ tự / ngày ở mặt trước (VD: "No. 01 · 01 / 07")
-    frontDateSize: '1.05rem',  
+    frontDateSize: '1.16rem',
     // Dòng tiêu đề nhỏ trên đầu mặt sau (VD: "Letter 01 / 07")
-    backKickerSize: '1.12rem',
+    backKickerSize: '1.26rem',
     // Tiêu đề bức thư ở mặt sau (VD: "01. A Little Warmth, just for dqn")
-    backTitleSize: 'clamp(1.24rem, 2.65vmin, 1.56rem)',
-    // Nội dung lời chúc chính ở mặt sau
-    backWishSize: 'clamp(1.12rem, 2.25vmin, 1.36rem)',
-    // Giãn dòng của nội dung lời chúc ở mặt sau (1.35–1.6)
-    backWishLineHeight: 1.46,
+    backTitleSize: 'clamp(1.42rem, 3.1vmin, 1.82rem)',
+    // Nội dung lời chúc chính ở mặt sau (to, rõ, phủ cân đối mặt sau tấm thẻ)
+    backWishSize: 'clamp(1.32rem, 2.75vmin, 1.66rem)',
+    // Giãn dòng của nội dung lời chúc ở mặt sau (1.35–1.55)
+    backWishLineHeight: 1.42,
     // Chữ ký ở cuối mặt sau tấm thẻ
-    backSignatureSize: 'clamp(1.12rem, 2.25vmin, 1.34rem)',
-    // Nút "Viết lời chúc & chữ ký" ở mặt sau
-    backEditButtonSize: '1.02rem',
-    // Ô nhập lời chúc khi bấm chỉnh sửa
-    backWishInputSize: '1.24rem',
-    // Ô nhập chữ ký khi bấm chỉnh sửa
-    backSignatureInputSize: '1.18rem',
+    backSignatureSize: 'clamp(1.26rem, 2.55vmin, 1.54rem)',
     // Cỡ chữ (px) tiêu đề in trên các khung Polaroid 3D bay trong không gian EXPLODE
     galleryCaptionPx: 28,
     // Cỡ chữ (px) số thứ tự in trên các khung Polaroid 3D bay trong không gian EXPLODE

@@ -26,16 +26,13 @@
 
 :root {
   --font-project: 'MTD Daytonia', 'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive;
-  --card-front-title-size: clamp(1.38rem, 3.05vmin, 1.82rem);
-  --card-front-date-size: 1.05rem;
-  --card-back-kicker-size: 1.12rem;
-  --card-back-title-size: clamp(1.24rem, 2.65vmin, 1.56rem);
-  --card-back-wish-size: clamp(1.12rem, 2.25vmin, 1.36rem);
-  --card-back-wish-line-height: 1.46;
-  --card-back-sig-size: clamp(1.12rem, 2.25vmin, 1.34rem);
-  --card-edit-btn-size: 1.02rem;
-  --card-wish-input-size: 1.24rem;
-  --card-sig-input-size: 1.18rem;
+  --card-front-title-size: clamp(1.48rem, 3.25vmin, 1.96rem);
+  --card-front-date-size: 1.16rem;
+  --card-back-kicker-size: 1.26rem;
+  --card-back-title-size: clamp(1.42rem, 3.1vmin, 1.82rem);
+  --card-back-wish-size: clamp(1.32rem, 2.75vmin, 1.66rem);
+  --card-back-wish-line-height: 1.42;
+  --card-back-sig-size: clamp(1.26rem, 2.55vmin, 1.54rem);
 }
 
 html,
@@ -1179,7 +1176,7 @@ body {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 6px 4px 2px;
+  padding: 8px 6px 6px;
 }
 
 .card-back-title {
@@ -1190,8 +1187,9 @@ body {
   color: #ffea96;
   -webkit-text-stroke: 0.55px rgba(222, 28, 48, 0.92);
   paint-order: stroke fill;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
   padding: 0 4px;
+  flex-shrink: 0;
   text-shadow:
     0 0 2px rgba(236, 30, 52, 0.95),
     0 0 9px rgba(215, 24, 44, 0.70),
@@ -1216,8 +1214,10 @@ body {
   white-space: pre-line;
   word-break: break-word;
   overflow-y: auto;
-  max-height: 295px;
-  padding: 2px 6px;
+  flex: 0 1 auto;
+  max-height: 100%;
+  width: 100%;
+  padding: 4px 8px;
   scrollbar-width: thin;
   scrollbar-color: rgba(242, 194, 88, 0.52) transparent;
 }
@@ -1243,127 +1243,6 @@ body {
     0 0 8px rgba(215, 24, 44, 0.60),
     0 0 14px rgba(255, 210, 96, 0.48);
   letter-spacing: 0.02em;
-}
-
-.card-inline-edit-btn {
-  margin-top: 12px;
-  padding: 5px 15px;
-  border-radius: 999px;
-  border: 1px solid rgba(245, 198, 96, 0.55);
-  background: rgba(44, 16, 30, 0.76);
-  color: #ffe48f;
-  font-family: var(--font-project);
-  font-size: var(--card-edit-btn-size);
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  flex-shrink: 0;
-  text-shadow: 0 0 6px rgba(220, 30, 48, 0.65);
-  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease;
-}
-
-.card-inline-edit-btn:hover {
-  background: rgba(98, 22, 38, 0.88);
-  border-color: rgba(255, 224, 134, 0.9);
-  color: #fff8dc;
-}
-
-/* Direct In-Place Wish & Signature Editor on Back Face */
-.card-back-editor {
-  flex: 1;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  padding-top: 8px;
-  cursor: default;
-}
-
-.card-editor-label {
-  font-family: var(--font-project);
-  font-size: 1.02rem;
-  font-weight: 400;
-  letter-spacing: 0.03em;
-  color: #f4cd76;
-  text-align: left;
-}
-
-.card-wish-input,
-.card-sig-input {
-  width: 100%;
-  border-radius: 8px;
-  border: 1px solid rgba(242, 194, 92, 0.52);
-  background: rgba(18, 8, 18, 0.78);
-  color: #ffe58e;
-  font-family: var(--font-project);
-  user-select: text;
-  -webkit-user-select: text;
-  outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.card-wish-input {
-  padding: 10px 12px;
-  font-size: var(--card-wish-input-size);
-  line-height: 1.42;
-  resize: none;
-  min-height: 132px;
-}
-
-.card-sig-input {
-  padding: 8px 12px;
-  font-size: var(--card-sig-input-size);
-}
-
-.card-wish-input:focus,
-.card-sig-input:focus {
-  border-color: #ffd872;
-  box-shadow: 0 0 0 3px rgba(226, 48, 66, 0.28);
-}
-
-.card-editor-actions {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.card-editor-reset {
-  padding: 6px 10px;
-  border: none;
-  background: transparent;
-  color: #e4bd72;
-  font-family: var(--font-project);
-  font-size: 1.05rem;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.card-editor-reset:hover {
-  color: #fff3c6;
-}
-
-.card-editor-save {
-  padding: 7px 18px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 224, 130, 0.75);
-  background: linear-gradient(135deg, #e5b75a 0%, #b56c18 100%);
-  color: #fffdf6;
-  font-family: var(--font-project);
-  font-size: 1.08rem;
-  font-weight: 400;
-  letter-spacing: 0.03em;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(212, 38, 56, 0.36);
-  transition: transform 0.18s ease, filter 0.18s ease;
-}
-
-.card-editor-save:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
 }
 
 /* Hidden Front/Back Card Image Upload Modal (Shift + U or triple-click header/date) */

@@ -76,7 +76,6 @@ export class PolaroidCardOverlay {
 
     this.isOpen = false;
     this.isFlipped = false;
-    this.isEditing = false;
     this.isSecretModalOpen = false;
     this.activeIndex = CARD_CONFIG.defaultPhotoIndex ?? 0;
     this.activeItem = PHOTO_ITEMS[this.activeIndex] || PHOTO_ITEMS[0];
@@ -188,13 +187,6 @@ export class PolaroidCardOverlay {
     this.backWishDisplayEl = document.getElementById('card-back-wish-display');
     this.backDividerEl = document.getElementById('card-back-divider');
     this.backSigDisplayEl = document.getElementById('card-back-sig-display');
-
-    this.backEditorEl = document.getElementById('card-back-editor');
-    this.wishInputEl = document.getElementById('card-wish-input');
-    this.sigInputEl = document.getElementById('card-sig-input');
-    this.btnSaveWish = document.getElementById('btn-card-save-wish');
-    this.btnResetWish = document.getElementById('btn-card-reset-wish');
-    this.btnInlineEdit = document.getElementById('btn-card-inline-edit');
 
     // Hidden image uploader DOM (Shift + U or triple-click header/date)
     this.secretModalEl = document.getElementById('card-secret-upload-modal');
@@ -311,8 +303,8 @@ export class PolaroidCardOverlay {
     if (this.flipperEl) {
       this.flipperEl.addEventListener('click', (e) => {
         if (!this.isOpen || this.isSecretModalOpen) return;
-        // Clicking inside interactive editor fields/buttons or secret triple-click triggers must NOT flip unexpectedly
-        if (e.target.closest('textarea, input, button, .card-back-editor, .card-caption-date, .card-back-header')) {
+        // Clicking inside secret triple-click triggers must NOT flip unexpectedly
+        if (e.target.closest('button, .card-caption-date, .card-back-header')) {
           return;
         }
         e.stopPropagation();
@@ -373,59 +365,6 @@ export class PolaroidCardOverlay {
     if (this.btnClearBackImg) {
       this.btnClearBackImg.addEventListener('click', () => this._clearCustomImage('back'));
     }
-
-    if (this.backDisplayEl) {
-      this.backDisplayEl.addEventListener('dblclick', (e) => {
-        e.stopPropagation();
-        this.setEditing(true);
-      });
-    }
-
-    if (this.btnInlineEdit) {
-      this.btnInlineEdit.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.setEditing(true);
-      });
-    }
-
-    if (this.btnSaveWish) {
-      this.btnSaveWish.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this._commitEditorValues(e.clientX, e.clientY);
-      });
-    }
-
-    if (this.btnResetWish) {
-      this.btnResetWish.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const id = this._getCardStorageId(this.activeIndex);
-        this._wishText = this._getDefaultWishForActive();
-        this._sigText = this._getDefaultSigForActive();
-        this._saveStorage(`${STORAGE_WISH_PREFIX}${id}`, '');
-        this._saveStorage(`${STORAGE_SIG_PREFIX}${id}`, '');
-        if (this.wishInputEl) this.wishInputEl.value = this._wishText;
-        if (this.sigInputEl) this.sigInputEl.value = this._sigText;
-        this._renderBackText();
-      });
-    }
-
-    if (this.wishInputEl) {
-      this.wishInputEl.addEventListener('input', () => {
-        const id = this._getCardStorageId(this.activeIndex);
-        this._wishText = this.wishInputEl.value;
-        this._saveStorage(`${STORAGE_WISH_PREFIX}${id}`, this._wishText);
-        this._renderBackText();
-      });
-    }
-
-    if (this.sigInputEl) {
-      this.sigInputEl.addEventListener('input', () => {
-        const id = this._getCardStorageId(this.activeIndex);
-        this._sigText = this.sigInputEl.value;
-        this._saveStorage(`${STORAGE_SIG_PREFIX}${id}`, this._sigText);
-        this._renderBackText();
-      });
-    }
   }
 
   _handleKeyDown(e) {
@@ -450,18 +389,12 @@ export class PolaroidCardOverlay {
         this.closeSecretUpload();
         return;
       }
-      if (inInput || this.isEditing) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        this._commitEditorValues(window.innerWidth * 0.5, window.innerHeight * 0.5);
-        return;
-      }
       // Let InputFallback's Escape close PHOTO cleanly
     }
   }
 
   _handlePointerMove(e) {
-    if (!this.isOpen || this.getReducedMotion() || this.isEditing || this.isSecretModalOpen) {
+    if (!this.isOpen || this.getReducedMotion() || this.isSecretModalOpen) {
       this._targetTiltX = 0;
       this._targetTiltY = 0;
       return;
@@ -514,53 +447,10 @@ export class PolaroidCardOverlay {
     this._autoFlipDeadlineMs = 0;
   }
 
-  setEditing(editing) {
-    const next = Boolean(editing);
-    this.isEditing = next;
-    if (next) {
-      this._clearAutoFlipTimer();
-    }
-
-    if (this.backDisplayEl) this.backDisplayEl.hidden = next;
-    if (this.backEditorEl) this.backEditorEl.hidden = !next;
-
-    if (next) {
-      this._targetTiltX = 0;
-      this._targetTiltY = 0;
-      if (this.wishInputEl) {
-        this.wishInputEl.value = this._wishText;
-        window.setTimeout(() => {
-          if (this.isEditing && this.wishInputEl) this.wishInputEl.focus();
-        }, 60);
-      }
-      if (this.sigInputEl) {
-        this.sigInputEl.value = this._sigText;
-      }
-    }
-  }
-
-  _commitEditorValues(burstX, burstY) {
-    const id = this._getCardStorageId(this.activeIndex);
-    if (this.wishInputEl) {
-      this._wishText = this.wishInputEl.value.trim() || this._getDefaultWishForActive();
-      this._saveStorage(`${STORAGE_WISH_PREFIX}${id}`, this._wishText);
-    }
-    if (this.sigInputEl) {
-      this._sigText = this.sigInputEl.value.trim();
-      this._saveStorage(`${STORAGE_SIG_PREFIX}${id}`, this._sigText);
-    }
-    this._renderBackText();
-    this.setEditing(false);
-    this.triggerCelestialBurst(burstX, burstY);
-  }
-
   setFlipped(flipped, burstX, burstY) {
     const next = Boolean(flipped);
     this.isFlipped = next;
     this._clearAutoFlipTimer();
-    if (!next && this.isEditing) {
-      this.setEditing(false);
-    }
     if (this.flipperEl) {
       this.flipperEl.classList.toggle('is-flipped', next);
     }
@@ -576,9 +466,6 @@ export class PolaroidCardOverlay {
 
   requestClose() {
     if (!this.isOpen) return;
-    if (this.isEditing) {
-      this._commitEditorValues(window.innerWidth * 0.5, window.innerHeight * 0.5);
-    }
     if (this.onRequestClose) {
       this.onRequestClose();
     } else {
@@ -741,7 +628,6 @@ export class PolaroidCardOverlay {
 
     this.isOpen = true;
     this.isFlipped = false;
-    this.setEditing(false);
     this.closeSecretUpload();
     this._tiltX = 0;
     this._tiltY = 0;
@@ -757,7 +643,7 @@ export class PolaroidCardOverlay {
       this._autoFlipTimer = window.setTimeout(() => {
         this._autoFlipTimer = 0;
         this._autoFlipDeadlineMs = 0;
-        if (!this.isOpen || this.isFlipped || this.isSecretModalOpen || this.isEditing) return;
+        if (!this.isOpen || this.isFlipped || this.isSecretModalOpen) return;
         this.setFlipped(true);
       }, delayMs);
     }
@@ -792,7 +678,6 @@ export class PolaroidCardOverlay {
     if (!this.isOpen) return;
     this.isOpen = false;
     this._clearAutoFlipTimer();
-    this.setEditing(false);
     this.closeSecretUpload();
 
     if (this.overlayEl) {
@@ -1285,7 +1170,6 @@ export class PolaroidCardOverlay {
       isFlipped: this.isFlipped,
       autoFlipPending,
       autoFlipRemaining,
-      isEditing: this.isEditing,
       isSecretModalOpen: this.isSecretModalOpen,
       activeIndex: this.activeIndex,
       hasCustomFrontImg: this._hasCustomFrontImg,
