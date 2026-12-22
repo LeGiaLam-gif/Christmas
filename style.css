@@ -32,13 +32,13 @@
   --card-max-vh: 78dvh;
   --card-aspect-ratio: 370 / 478;
   --card-aspect-num: 0.774059;
-  --card-front-title-size: clamp(1.48rem, 3.25vmin, 1.96rem);
-  --card-front-date-size: 1.16rem;
-  --card-back-kicker-size: 1.26rem;
-  --card-back-title-size: clamp(1.42rem, 3.1vmin, 1.82rem);
-  --card-back-wish-size: clamp(1.32rem, 2.75vmin, 1.66rem);
-  --card-back-wish-line-height: 1.42;
-  --card-back-sig-size: clamp(1.26rem, 2.55vmin, 1.54rem);
+  --card-front-title-size: clamp(1.72rem, 3.7vmin, 2.24rem);
+  --card-front-date-size: 1.34rem;
+  --card-back-kicker-size: 1.44rem;
+  --card-back-title-size: clamp(1.64rem, 3.5vmin, 2.08rem);
+  --card-back-wish-size: clamp(1.52rem, 3.15vmin, 1.92rem);
+  --card-back-wish-line-height: 1.36;
+  --card-back-sig-size: clamp(1.45rem, 2.9vmin, 1.76rem);
 }
 
 html,

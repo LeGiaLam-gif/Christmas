@@ -187,7 +187,7 @@ export const CARD_CONFIG = {
   //   - maxViewportWidthPct: giới hạn chiều rộng tối đa theo % màn hình (hữu ích trên điện thoại; mặc định 88)
   //   - maxViewportHeightPct: giới hạn chiều cao tối đa theo % màn hình để không bị tràn dọc (mặc định 78)
   //   - aspectRatio: tỉ lệ rộng / cao của tấm thẻ (mặc định '370 / 478')
-  scale: 1.0,
+  scale: 1.3,
   maxWidthPx: 396,
   maxViewportWidthPct: 88,
   maxViewportHeightPct: 78,
@@ -223,23 +223,23 @@ export const TYPOGRAPHY_CONFIG = {
   // Kích cỡ các thành phần chữ bên trong tấm thẻ Polaroid 3D & khung ảnh bay
   card: {
     // Tiêu đề mặt trước tấm thẻ (VD: "A Little Warmth, just for dqn")
-    frontTitleSize: 'clamp(1.48rem, 3.25vmin, 1.96rem)',
+    frontTitleSize: 'clamp(1.72rem, 3.7vmin, 2.24rem)',
     // Dòng số thứ tự / ngày ở mặt trước (VD: "No. 01 · 01 / 07")
-    frontDateSize: '1.16rem',
+    frontDateSize: '1.34rem',
     // Dòng tiêu đề nhỏ trên đầu mặt sau (VD: "Letter 01 / 07")
-    backKickerSize: '1.26rem',
+    backKickerSize: '1.44rem',
     // Tiêu đề bức thư ở mặt sau (VD: "01. A Little Warmth, just for dqn")
-    backTitleSize: 'clamp(1.42rem, 3.1vmin, 1.82rem)',
+    backTitleSize: 'clamp(1.64rem, 3.5vmin, 2.08rem)',
     // Nội dung lời chúc chính ở mặt sau (to, rõ, phủ cân đối mặt sau tấm thẻ)
-    backWishSize: 'clamp(1.32rem, 2.75vmin, 1.66rem)',
-    // Giãn dòng của nội dung lời chúc ở mặt sau (1.35–1.55)
-    backWishLineHeight: 1.42,
+    backWishSize: 'clamp(1.52rem, 3.15vmin, 1.92rem)',
+    // Giãn dòng của nội dung lời chúc ở mặt sau (1.3–1.5)
+    backWishLineHeight: 1.36,
     // Chữ ký ở cuối mặt sau tấm thẻ
-    backSignatureSize: 'clamp(1.26rem, 2.55vmin, 1.54rem)',
+    backSignatureSize: 'clamp(1.45rem, 2.9vmin, 1.76rem)',
     // Cỡ chữ (px) tiêu đề in trên các khung Polaroid 3D bay trong không gian EXPLODE
-    galleryCaptionPx: 28,
+    galleryCaptionPx: 34,
     // Cỡ chữ (px) số thứ tự in trên các khung Polaroid 3D bay trong không gian EXPLODE
-    galleryDatePx: 20,
+    galleryDatePx: 24,
   },
 };
 
