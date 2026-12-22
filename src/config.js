@@ -513,25 +513,28 @@ export const SILHOUETTE_CONFIG = {
 };
 
 /**
- * Cấu hình riêng cho Actor 2D cô gái ở trang 4 (SNOW) — tách biệt hoàn toàn để dễ chỉnh sửa
+ * Cấu hình riêng cho Actor 2D cô gái tách hạt ở trang 4 (SNOW) — tách biệt hoàn toàn để dễ chỉnh sửa
  * mà không ảnh hưởng tới cây thông, nền tuyết hay giao diện chữ.
  */
 export const SNOW_GIRL_2D_CONFIG = {
-  // Bật/tắt nhân vật cô gái 2D ở trang 4
+  // Bật/tắt nhân vật cô gái ở trang 4
   enabled: true,
-  // Đường dẫn ảnh 2D PNG nền trong suốt (VD: '/public/silhouette.png' hoặc '/public/girl.png');
-  // nếu chưa có file ảnh thì tự hiển thị hình minh họa 2D vẽ sẵn
-  imageUrl: '/public/silhouette.png',
+  // Đường dẫn ảnh mẫu dùng để tách hạt (hỗ trợ cả ảnh nền trắng nét tối như ảnh chân dung lẫn PNG nền trong suốt)
+  imageUrl: '/public/snow-girl-portrait.jpg',
+  // Tổng số hạt tách từ ảnh mẫu (20.000–32.000 cho độ nét gương mặt & tóc rõ ràng)
+  particleCount: 28000,
+  // Tự động lọc bỏ các dòng chữ nền thừa ở 4 góc/mép ngoài để giữ trọn chân dung cô gái
+  maskBackgroundText: true,
   // Vị trí & kích thước trên màn hình máy tính (ngang)
-  landscape: { x: -3.55, yOffset: 0.02, z: 0.85, height: 3.15 },
+  landscape: { x: -3.45, yOffset: 0.18, z: 0.95, height: 3.95 },
   // Vị trí & kích thước trên điện thoại (dọc)
-  portrait: { x: -1.45, yOffset: 0.02, z: 1.05, height: 2.35 },
+  portrait: { x: -1.48, yOffset: 0.24, z: 1.05, height: 2.15 },
   // Lật ngang nhân vật (true = quay mặt sang hướng ngược lại)
   flipX: false,
-  // Độ rõ tổng thể (0.0 – 1.0)
-  opacity: 0.96,
-  // Biên độ đung đưa nhẹ theo gió tuyết (rad; đặt 0 để đứng yên)
-  swayAmplitude: 0.024,
-  // Tốc độ nhịp đung đưa
-  swaySpeed: 1.35,
+  // Độ sáng/rõ tổng thể của đám mây hạt (0.0 – 1.2)
+  opacity: 1.0,
+  // Biên độ đung đưa / nhịp thở nhẹ theo gió tuyết (rad; đặt 0 để đứng yên)
+  swayAmplitude: 0.014,
+  // Tốc độ nhịp đung đưa nhẹ
+  swaySpeed: 1.15,
 };
