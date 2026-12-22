@@ -1,4 +1,4 @@
-import { GESTURES } from '../config.js';
+import { GESTURES, TYPOGRAPHY_CONFIG } from '../config.js';
 
 const HAND_CONNECTIONS = [
   [0, 1], [1, 2], [2, 3], [3, 4],        // Thumb
@@ -46,7 +46,7 @@ export class HandSkeletonCanvas {
       ctx.stroke();
 
       ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
-      ctx.font = '400 13px Belinda, "Great Vibes", cursive';
+      ctx.font = `400 13px ${TYPOGRAPHY_CONFIG.fontFamily || 'Belinda, "Great Vibes", cursive'}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(cameraActive ? 'No hand' : 'Camera off', w * 0.5, h * 0.78);

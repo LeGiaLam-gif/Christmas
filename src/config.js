@@ -195,6 +195,48 @@ export const CARD_CONFIG = {
   defaultSignature: '',
 };
 
+/**
+ * Cấu hình kiểu chữ (font) cho toàn bộ project và kích cỡ chữ bên trong tấm thẻ Polaroid.
+ * Các font đã nạp sẵn trong index.html bạn có thể đổi dùng ngay:
+ *   - "'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive" (chữ viết tay mềm mại — mặc định)
+ *   - "'Cormorant Garamond', serif" (chữ serif cổ điển sang trọng, hỗ trợ tiếng Việt đẹp)
+ *   - "'Playfair Display', serif" (tiêu đề serif thanh lịch)
+ *   - "'Great Vibes', cursive" (chữ ký nghệ thuật)
+ *   - "'Montserrat', sans-serif" (chữ không chân hiện đại, dễ đọc)
+ */
+export const TYPOGRAPHY_CONFIG = {
+  // Kiểu chữ áp dụng đồng bộ cho toàn bộ project (HUD, lời nhắn, nút bấm, khung ảnh 3D và tấm thẻ)
+  fontFamily: "'Belinda', 'Great Vibes', 'Cormorant Garamond', cursive",
+
+  // Kích cỡ các thành phần chữ bên trong tấm thẻ Polaroid 3D & khung ảnh bay
+  card: {
+    // Tiêu đề mặt trước tấm thẻ (VD: "A Little Warmth, just for dqn")
+    frontTitleSize: 'clamp(1.38rem, 3.05vmin, 1.82rem)',
+    // Dòng số thứ tự / ngày ở mặt trước (VD: "No. 01 · 01 / 07")
+    frontDateSize: '1.05rem',
+    // Dòng tiêu đề nhỏ trên đầu mặt sau (VD: "Letter 01 / 07")
+    backKickerSize: '1.12rem',
+    // Tiêu đề bức thư ở mặt sau (VD: "01. A Little Warmth, just for dqn")
+    backTitleSize: 'clamp(1.24rem, 2.65vmin, 1.56rem)',
+    // Nội dung lời chúc chính ở mặt sau
+    backWishSize: 'clamp(1.12rem, 2.25vmin, 1.36rem)',
+    // Giãn dòng của nội dung lời chúc ở mặt sau (1.35–1.6)
+    backWishLineHeight: 1.46,
+    // Chữ ký ở cuối mặt sau tấm thẻ
+    backSignatureSize: 'clamp(1.12rem, 2.25vmin, 1.34rem)',
+    // Nút "Viết lời chúc & chữ ký" ở mặt sau
+    backEditButtonSize: '1.02rem',
+    // Ô nhập lời chúc khi bấm chỉnh sửa
+    backWishInputSize: '1.24rem',
+    // Ô nhập chữ ký khi bấm chỉnh sửa
+    backSignatureInputSize: '1.18rem',
+    // Cỡ chữ (px) tiêu đề in trên các khung Polaroid 3D bay trong không gian EXPLODE
+    galleryCaptionPx: 28,
+    // Cỡ chữ (px) số thứ tự in trên các khung Polaroid 3D bay trong không gian EXPLODE
+    galleryDatePx: 20,
+  },
+};
+
 export const COLORS = {
   // Nền xanh sâu màn chính TREE (gradient 3 điểm tâm sau cây -> giữa -> 4 góc, không dùng đen)
   bgNightCenter: 0x1b4452,

@@ -4,6 +4,7 @@ import {
   CARD_CONFIG,
   COLORS,
   PHOTO_ITEMS,
+  TYPOGRAPHY_CONFIG,
   tree,
 } from '../config.js';
 import { getTieredConeRadius } from './ChristmasTree.js';
@@ -35,6 +36,9 @@ function createPlaceholderTexture() {
 
 function drawCaptionCanvas(canvas, caption, date) {
   const ctx = canvas.getContext('2d');
+  const projectFont = TYPOGRAPHY_CONFIG.fontFamily || 'Belinda, "Great Vibes", cursive';
+  const captionPx = Number(TYPOGRAPHY_CONFIG.card?.galleryCaptionPx) || 28;
+  const datePx = Number(TYPOGRAPHY_CONFIG.card?.galleryDatePx) || 20;
 
   ctx.fillStyle = '#241222';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -42,7 +46,7 @@ function drawCaptionCanvas(canvas, caption, date) {
   ctx.fillStyle = '#ffe384';
   ctx.strokeStyle = 'rgba(218, 28, 48, 0.82)';
   ctx.lineWidth = 1.2;
-  ctx.font = '400 28px Belinda, "Great Vibes", Georgia, cursive';
+  ctx.font = `400 ${captionPx}px ${projectFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -73,7 +77,7 @@ function drawCaptionCanvas(canvas, caption, date) {
   }
 
   ctx.fillStyle = '#f4cb74';
-  ctx.font = '400 20px Belinda, "Great Vibes", Georgia, cursive';
+  ctx.font = `400 ${datePx}px ${projectFont}`;
   ctx.fillText(String(date || ''), canvas.width / 2, 90);
 }
 

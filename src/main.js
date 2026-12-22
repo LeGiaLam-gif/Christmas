@@ -4,6 +4,7 @@ import {
   GESTURES,
   HAND_CONFIG,
   TREE_CONFIG,
+  TYPOGRAPHY_CONFIG,
   frost,
   light,
   tree,
@@ -29,8 +30,35 @@ import { PolaroidCardOverlay } from './ui/PolaroidCardOverlay.js';
 
 const FROST_SESSION_KEY = 'christmas_frost_seen';
 
+function applyTypographyConfig() {
+  if (typeof document === 'undefined' || !document.documentElement) return;
+  const rootStyle = document.documentElement.style;
+  if (TYPOGRAPHY_CONFIG.fontFamily) {
+    rootStyle.setProperty('--font-project', TYPOGRAPHY_CONFIG.fontFamily);
+  }
+  const c = TYPOGRAPHY_CONFIG.card || {};
+  const map = {
+    '--card-front-title-size': c.frontTitleSize,
+    '--card-front-date-size': c.frontDateSize,
+    '--card-back-kicker-size': c.backKickerSize,
+    '--card-back-title-size': c.backTitleSize,
+    '--card-back-wish-size': c.backWishSize,
+    '--card-back-wish-line-height': c.backWishLineHeight,
+    '--card-back-sig-size': c.backSignatureSize,
+    '--card-edit-btn-size': c.backEditButtonSize,
+    '--card-wish-input-size': c.backWishInputSize,
+    '--card-sig-input-size': c.backSignatureInputSize,
+  };
+  for (const [cssVar, val] of Object.entries(map)) {
+    if (val !== undefined && val !== null && String(val).length > 0) {
+      rootStyle.setProperty(cssVar, String(val));
+    }
+  }
+}
+
 class ChristmasExperienceApp {
   constructor() {
+    applyTypographyConfig();
     this.webglCanvas = document.getElementById('webgl-canvas');
     this.videoEl = document.getElementById('webcam');
     this.handWidgetEl = document.getElementById('hand-widget');
