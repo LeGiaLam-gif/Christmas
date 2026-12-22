@@ -594,11 +594,13 @@ export class PolaroidCardOverlay {
     this._hasCustomFrontImg = Boolean(frontData);
     this._hasCustomBackImg = Boolean(backData);
 
-    // Front photo: show uploaded custom photo if present, otherwise live 3D winter forest + bokeh canvas
+    // Front photo: show uploaded custom photo if present, or card's configured photo when useLiveWinterArt is false
+    const showFrontPhoto =
+      this._hasCustomFrontImg || (!CARD_CONFIG.useLiveWinterArt && Boolean(this.activeItem?.url));
+    this._showingFrontPhoto = showFrontPhoto;
     if (this.customPhotoImg) {
-      const showCustomFront = this._hasCustomFrontImg || (!CARD_CONFIG.useLiveWinterArt && Boolean(this.activeItem?.url));
-      this.customPhotoImg.hidden = !showCustomFront;
-      if (showCustomFront) {
+      this.customPhotoImg.hidden = !showFrontPhoto;
+      if (showFrontPhoto) {
         this.customPhotoImg.src = frontData || this.activeItem.url;
         this.customPhotoImg.alt = this.activeItem?.caption || 'Christmas Card Front';
       } else {
@@ -606,7 +608,7 @@ export class PolaroidCardOverlay {
       }
     }
     if (this.artCanvas) {
-      this.artCanvas.hidden = this._hasCustomFrontImg;
+      this.artCanvas.hidden = showFrontPhoto;
     }
 
     // Back photo: full-bleed background behind golden-red Belinda text with subtle dark velvet readability scrim
@@ -781,7 +783,7 @@ export class PolaroidCardOverlay {
     this._resizeCanvases();
     this.triggerCelestialBurst(ox, oy);
 
-    if (!this._hasCustomFrontImg) {
+    if (!this._showingFrontPhoto) {
       this._renderWinterArt(0);
     }
   }
@@ -909,8 +911,8 @@ export class PolaroidCardOverlay {
 
     if (this.isOpen) {
       this._updateTilt(dt);
-      // Skip redrawing hidden front winter art canvas while flipped or showing custom uploaded front image
-      if (!this.isFlipped && !this._hasCustomFrontImg) {
+      // Skip redrawing hidden front winter art canvas while flipped or showing a photo on the front face
+      if (!this.isFlipped && !this._showingFrontPhoto) {
         this._renderWinterArt(dt);
       }
     }

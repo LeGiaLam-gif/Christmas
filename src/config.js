@@ -80,7 +80,7 @@ export const frost = {
 export const PHOTO_ITEMS = [
   {
     number: '01',
-    url: '/public/photos/1.jpg',
+    url: '/public/photos/01_A_Little_Warmth_for_dqn.jpg',
     caption: 'A Little Warmth, just for dqn',
     theme: 'aurora',
     date: '01 / 07',
@@ -92,7 +92,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '02',
-    url: '/public/photos/2.jpg',
+    url: '/public/photos/02_Wherever_You_Are.jpg',
     caption: "Wherever You Are, You'll Find Me Here",
     theme: 'cocoa',
     date: '02 / 07',
@@ -105,7 +105,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '03',
-    url: '/public/photos/3.jpg',
+    url: '/public/photos/03_Moments_of_Stillness.jpg',
     caption: 'May Life Grant You Moments of Stillness',
     theme: 'forest',
     date: '03 / 07',
@@ -118,7 +118,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '04',
-    url: '/public/photos/4.jpg',
+    url: '/public/photos/04_May_Joy_Find_You.jpg',
     caption: 'May Joy Find You When You Least Expect It',
     theme: 'lanterns',
     date: '04 / 07',
@@ -131,7 +131,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '05',
-    url: '/public/photos/5.jpg',
+    url: '/public/photos/05_May_the_Days_Ahead_Be_Kinder.jpg',
     caption: 'May the Days Ahead Be Kinder to You',
     theme: 'moon',
     date: '05 / 07',
@@ -145,7 +145,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '06',
-    url: '/public/photos/6.jpg',
+    url: '/public/photos/06_If_the_World_Grows_Heavy.jpg',
     caption: 'If Ever the World Grows Too Heavy',
     theme: 'cabin',
     date: '06 / 07',
@@ -159,7 +159,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '07',
-    url: '/public/photos/7.jpg',
+    url: '/public/photos/07_May_We_Meet_One_Day.jpg',
     caption: 'Perhaps, One Day, Time Will Be Kind Enough to Let Us Meet',
     theme: 'bokeh',
     date: '07 / 07',
@@ -187,8 +187,8 @@ export const CARD_CONFIG = {
   flyOutDuration: 3.0,
   // Thời gian tự động lật ra mặt sau sau khi ấn mở tấm thẻ (giây; mặc định 3.0s; đặt 0 để tắt tự lật)
   autoFlipDelay: 3.0,
-  // Bật bức tranh rừng thông mùa đông trên nền tuyết trắng + bầu trời tím than + bokeh vàng 3D chuyển động
-  useLiveWinterArt: true,
+  // Bật bức tranh rừng thông vẽ sẵn (false = ưu tiên hiển thị trực tiếp ảnh thật của từng thẻ từ PHOTO_ITEMS)
+  useLiveWinterArt: false,
   // Lời chúc dự phòng nếu thẻ chưa có nội dung riêng
   defaultWish: 'Merry Christmas!',
   // Chữ ký mặc định ở cuối mặt sau tấm thiệp (để trống nếu muốn hiển thị nguyên văn nội dung từng thẻ)
