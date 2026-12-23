@@ -573,8 +573,8 @@ export const SNOW_GIRL_2D_CONFIG = {
 export const AUDIO_CONFIG = {
   // Bật/tắt toàn bộ hệ thống nhạc nền (false = tắt hẳn nhạc và ẩn nút loa)
   enabled: true,
-  // Đường dẫn tới file nhạc nền (tự động mã hóa khoảng trắng & ký tự đặc biệt cho cả Vite lẫn server.mjs)
-  url: '/public/sounds/\u2800 - SSD - W_n ft. 267, Nguyenn & Par SG.mp3',
+  // Đường dẫn tới file nhạc nền (nên đặt tên không dấu, không khoảng trắng trong public/sounds/, VD: bgm.mp3)
+  url: '/public/sounds/bgm.mp3',
   // Âm lượng chính của nhạc nền (0.0 – 1.0; khuyến nghị 0.35 – 0.55 để nghe rõ ấm như nhạc nền)
   volume: 0.45,
   // Hệ số nhân âm lượng theo từng cảnh (nhân với `volume`, tự giới hạn tối đa 1.0)
