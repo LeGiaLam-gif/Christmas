@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { SNOW_CONFIG, SNOW_GIRL_2D_CONFIG } from '../config.js';
+import { SNOW_GIRL_2D_CONFIG } from '../config.js';
+import { getWideSnowHeight } from '../layers/SnowSystem.js';
 
-const GIRL_VERTEX_SHADER = /* glsl */ `
+const FIGURE_VERTEX_SHADER = /* glsl */ `
   attribute vec3 aStartPos;
   attribute vec3 aTargetPos;
   attribute vec3 aColor;
@@ -17,47 +18,51 @@ const GIRL_VERTEX_SHADER = /* glsl */ `
   uniform float uSwayAmp;
   uniform float uSwaySpeed;
   uniform float uReducedMotion;
+  uniform float uTwinkleStrength;
+  uniform float uMaxPointSize;
 
   varying vec3 vColor;
   varying float vAlpha;
 
   void main() {
-    float localT = clamp((uConverge * 1.24) - aRandom * 0.24, 0.0, 1.0);
+    float localT = clamp((uConverge * 1.22) - aRandom * 0.22, 0.0, 1.0);
     float eased = localT * localT * (3.0 - 2.0 * localT);
 
     vec3 pos = mix(aStartPos, aTargetPos, eased);
 
-    // Gentle stardust swirl while gathering into her standing silhouette
-    float swirl = (1.0 - eased) * 1.45 * (0.35 + aRandom);
+    // Gentle spiral convergence when entering SNOW from EXPLODE
+    float swirl = (1.0 - eased) * 1.35 * (0.35 + aRandom);
     float cs = cos(swirl);
     float sn = sin(swirl);
     pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;
 
-    // Delicate winter breeze animating her flowing hair & dress hem (zero sway under reduced-motion)
+    // Flowing breeze ONLY on left-trailing ribbons & billowing back áo dài panel (feet locked at y = 0!)
     float motion = 1.0 - uReducedMotion;
-    float wave = sin(uTime * uSwaySpeed - pos.y * 4.2 + aRandom * 2.2);
-    float secondary = cos(uTime * (uSwaySpeed * 0.72) + pos.y * 3.1 + aRandom * 3.4);
+    float wave = sin(uTime * uSwaySpeed - pos.x * 4.5 - pos.y * 2.8 + aRandom * 1.8);
+    float secondary = cos(uTime * (uSwaySpeed * 0.74) + pos.y * 3.6 + aRandom * 2.6);
     float sway = aSwayWeight * eased * uSwayAmp * motion;
-    pos.x -= (0.35 + 0.65 * wave) * sway;
-    pos.y += secondary * sway * 0.16;
+    pos.x -= (0.25 + 0.75 * wave) * sway;
+    pos.y += secondary * sway * 0.36;
 
-    // Subtle organic sparkle breathing
-    float drift = (0.002 + (1.0 - eased) * 0.06) * motion;
-    pos.x += sin(uTime * 1.15 + aRandom * 16.0) * drift;
-    pos.y += cos(uTime * 0.95 + aRandom * 13.0) * drift;
+    // Micro stardust drift when unconverged
+    float drift = (1.0 - eased) * 0.06 * motion;
+    pos.x += sin(uTime * 1.2 + aRandom * 16.0) * drift;
+    pos.y += cos(uTime * 1.0 + aRandom * 13.0) * drift;
 
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    float twinkle = 0.86 + 0.18 * sin(uTime * 2.3 + aRandom * 26.0);
+    float twinkle = 1.0 - uTwinkleStrength * 0.5 + uTwinkleStrength * (0.5 + 0.5 * sin(uTime * 2.6 + aRandom * 34.0));
     vColor = aColor * twinkle;
-    vAlpha = uOpacity * aAlphaWeight * (0.22 + 0.78 * eased);
+    vAlpha = uOpacity * aAlphaWeight * (0.18 + 0.82 * eased);
 
-    gl_PointSize = clamp(aSize * uPixelRatio * (13.2 / max(-mvPosition.z, 2.0)), 1.0, 2.65);
+    gl_PointSize = clamp(aSize * uPixelRatio * (13.6 / max(-mvPosition.z, 2.0)), 0.95, uMaxPointSize);
   }
 `;
 
-const GIRL_FRAGMENT_SHADER = /* glsl */ `
+const FIGURE_FRAGMENT_SHADER = /* glsl */ `
+  uniform float uSoftness;
+
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -65,33 +70,193 @@ const GIRL_FRAGMENT_SHADER = /* glsl */ `
     float dist = length(gl_PointCoord - vec2(0.5));
     if (dist > 0.5) discard;
 
-    float glow = smoothstep(0.5, 0.10, dist);
+    float glow = smoothstep(0.5, uSoftness, dist);
     gl_FragColor = vec4(vColor, glow * vAlpha);
   }
 `;
 
-/**
- * Helper to sample a tapered 2D capsule / limb segment with soft organic depth.
- */
-function sampleSegment(x0, y0, x1, y1, r0, r1) {
-  const t = Math.random();
-  const cx = x0 + (x1 - x0) * t;
-  const cy = y0 + (y1 - y0) * t;
-  const r = (r0 + (r1 - r0) * t) * Math.sqrt(Math.random());
-  const a = Math.random() * Math.PI * 2;
-  return {
-    x: cx + Math.cos(a) * r,
-    y: cy + Math.sin(a) * r * 0.45,
-    z: (Math.random() - 0.5) * 0.04,
-    t,
-  };
+const GROUND_DUST_VERTEX_SHADER = /* glsl */ `
+  attribute vec3 aColor;
+  attribute float aSize;
+  attribute float aAlpha;
+  attribute float aRandom;
+
+  uniform float uOpacity;
+  uniform float uTime;
+  uniform float uPixelRatio;
+  uniform float uReducedMotion;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    vec3 pos = position;
+    float motion = 1.0 - uReducedMotion;
+    // Delicate shimmering snow-contact glitter staying flush to the snow surface
+    pos.y += sin(uTime * 1.3 + aRandom * 20.0) * 0.008 * motion;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float twinkle = 0.72 + 0.38 * sin(uTime * 2.4 + aRandom * 30.0);
+    vColor = aColor * twinkle;
+    vAlpha = uOpacity * aAlpha;
+
+    gl_PointSize = clamp(aSize * uPixelRatio * (12.8 / max(-mvPosition.z, 2.0)), 0.9, 2.8);
+  }
+`;
+
+const GROUND_DUST_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vColor;
+  varying float vAlpha;
+
+  void main() {
+    float dist = length(gl_PointCoord - vec2(0.5));
+    if (dist > 0.5) discard;
+    float core = smoothstep(0.5, 0.06, dist);
+    gl_FragColor = vec4(vColor, core * vAlpha);
+  }
+`;
+
+function createContactShadowTexture() {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  // Soft elliptical ambient contact shadow directly beneath both shoes
+  const grad = ctx.createRadialGradient(w * 0.52, h * 0.5, 4, w * 0.52, h * 0.5, w * 0.44);
+  grad.addColorStop(0.0, 'rgba(6, 14, 34, 0.58)');
+  grad.addColorStop(0.45, 'rgba(8, 18, 42, 0.32)');
+  grad.addColorStop(0.82, 'rgba(10, 22, 50, 0.08)');
+  grad.addColorStop(1.0, 'rgba(10, 22, 50, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /**
- * Standalone 2D/2.5D Particle Actor for Page 4 (SNOW):
- * A delicate standing girl wearing a Vietnamese conical hat (nón lá), gazing gently up
- * toward the spinning Christmas tree right beside her (~15,000 cream-gold stardust particles).
- * Fully decoupled so she can be tuned or replaced without affecting any other part of the page.
+ * Computes the median RGB color of a rectangular sky patch to accurately estimate local background navy.
+ */
+function sampleSkyPatch(data, cw, ch, x0, y0, x1, y1) {
+  const rs = [];
+  const gs = [];
+  const bs = [];
+  for (let y = Math.max(0, y0); y < Math.min(ch, y1); y += 2) {
+    for (let x = Math.max(0, x0); x < Math.min(cw, x1); x += 2) {
+      const idx = (y * cw + x) * 4;
+      rs.push(data[idx]);
+      gs.push(data[idx + 1]);
+      bs.push(data[idx + 2]);
+    }
+  }
+  rs.sort((a, b) => a - b);
+  gs.sort((a, b) => a - b);
+  bs.sort((a, b) => a - b);
+  // Use 35th percentile so stray white stars inside the patch never bias the sky estimate upward
+  const pick = Math.floor(rs.length * 0.35);
+  return [rs[pick] || 14, gs[pick] || 28, bs[pick] || 52];
+}
+
+/**
+ * Extracts the single largest connected foreground silhouette (using morphological dilation
+ * to bridge delicate trailing stardust arcs while cleanly removing isolated stray sky stars).
+ */
+function buildLargestComponentMask(signalArr, cw, ch, threshold, dilateRadius) {
+  const total = cw * ch;
+  const bin = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    if (signalArr[i] >= threshold) bin[i] = 1;
+  }
+
+  // Separable dilation (horizontal then vertical) to connect fine trailing stardust streams
+  const dilH = new Uint8Array(total);
+  for (let y = 0; y < ch; y++) {
+    const row = y * cw;
+    let count = 0;
+    for (let x = 0; x < Math.min(cw, dilateRadius); x++) count += bin[row + x];
+    for (let x = 0; x < cw; x++) {
+      if (x + dilateRadius < cw) count += bin[row + x + dilateRadius];
+      if (x - dilateRadius - 1 >= 0) count -= bin[row + x - dilateRadius - 1];
+      if (count > 0) dilH[row + x] = 1;
+    }
+  }
+
+  const dil = new Uint8Array(total);
+  for (let x = 0; x < cw; x++) {
+    let count = 0;
+    for (let y = 0; y < Math.min(ch, dilateRadius); y++) count += dilH[y * cw + x];
+    for (let y = 0; y < ch; y++) {
+      if (y + dilateRadius < ch) count += dilH[(y + dilateRadius) * cw + x];
+      if (y - dilateRadius - 1 >= 0) count -= dilH[(y - dilateRadius - 1) * cw + x];
+      if (count > 0) dil[y * cw + x] = 1;
+    }
+  }
+
+  // BFS connected components on dilated mask -> keep strictly the largest component (the girl!)
+  const labels = new Int32Array(total);
+  const queue = new Int32Array(total);
+  let bestLabel = 0;
+  let bestSize = 0;
+  let nextLabel = 1;
+
+  for (let i = 0; i < total; i++) {
+    if (dil[i] === 0 || labels[i] !== 0) continue;
+    const lbl = nextLabel++;
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = i;
+    labels[i] = lbl;
+
+    while (head < tail) {
+      const cur = queue[head++];
+      const cx = cur % cw;
+      const cy = (cur - cx) / cw;
+
+      if (cx > 0 && dil[cur - 1] && !labels[cur - 1]) {
+        labels[cur - 1] = lbl;
+        queue[tail++] = cur - 1;
+      }
+      if (cx + 1 < cw && dil[cur + 1] && !labels[cur + 1]) {
+        labels[cur + 1] = lbl;
+        queue[tail++] = cur + 1;
+      }
+      if (cy > 0 && dil[cur - cw] && !labels[cur - cw]) {
+        labels[cur - cw] = lbl;
+        queue[tail++] = cur - cw;
+      }
+      if (cy + 1 < ch && dil[cur + cw] && !labels[cur + cw]) {
+        labels[cur + cw] = lbl;
+        queue[tail++] = cur + cw;
+      }
+    }
+
+    if (tail > bestSize) {
+      bestSize = tail;
+      bestLabel = lbl;
+    }
+  }
+
+  const mask = new Uint8Array(total);
+  for (let i = 0; i < total; i++) {
+    if (labels[i] === bestLabel) mask[i] = 1;
+  }
+  return mask;
+}
+
+/**
+ * Standalone 2D/2.5D High-Fidelity Particle Actor for Page 4 (SNOW):
+ * Renders the Vietnamese girl in glowing gold-rimmed áo dài & nón lá gazing up-right
+ * toward the spinning Christmas tree using 3 synchronized GPU particle layers
+ * (smoky translucent midnight core + ultra-sharp golden contour/folds/ribbons + twinkling starlight glints)
+ * anchored physically to the 3D snow terrain with a contact shadow & shimmering frosty-gold ground pool.
  */
 export class SnowGirl2D {
   constructor() {
@@ -99,333 +264,669 @@ export class SnowGirl2D {
     this.group.name = 'SnowGirl2DActor';
     this.group.visible = false;
 
-    this.particleCount = Math.max(3000, Number(SNOW_GIRL_2D_CONFIG.particleCount) || 15000);
-    this._baseHeight = SNOW_GIRL_2D_CONFIG.landscape?.height ?? 2.38;
-    this._baseGroundY = SNOW_CONFIG.groundY;
+    this.usingImageAsset = false;
+    this.particleCount = 0;
+    this._aspect = 0.85;
+    this._baseHeight = SNOW_GIRL_2D_CONFIG.landscape?.height ?? 3.18;
+    this._footCenterShiftX = 0.10; // normalized offset placing shoes cleanly over ground anchor
 
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: GIRL_VERTEX_SHADER,
-      fragmentShader: GIRL_FRAGMENT_SHADER,
+    // Sub-group holding the figure's vertical particle layers (scaled uniformly by _baseHeight)
+    this.figureGroup = new THREE.Group();
+    this.group.add(this.figureGroup);
+
+    // Sub-group holding 3D ground contact shadow & horizontal shimmering snow stardust pool at y = 0
+    this.groundGroup = new THREE.Group();
+    this.group.add(this.groundGroup);
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // Layer 1: Translucent midnight velvet core (preserves smoky depth over lighter foreground snow)
+    this.coreMaterial = new THREE.ShaderMaterial({
+      vertexShader: FIGURE_VERTEX_SHADER,
+      fragmentShader: FIGURE_FRAGMENT_SHADER,
       uniforms: {
         uConverge: { value: 0 },
         uOpacity: { value: 0 },
         uTime: { value: 0 },
-        uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
-        uSwayAmp: { value: SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.032 },
-        uSwaySpeed: { value: SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.25 },
+        uPixelRatio: { value: dpr },
+        uSwayAmp: { value: SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.022 },
+        uSwaySpeed: { value: SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.15 },
         uReducedMotion: { value: 0 },
+        uTwinkleStrength: { value: 0.04 },
+        uMaxPointSize: { value: 4.8 },
+        uSoftness: { value: 0.02 },
       },
       transparent: true,
       depthWrite: false,
       blending: THREE.NormalBlending,
     });
 
-    this.points = null;
-    this._buildStandingNonLaGirl();
+    // Layer 2: Ultra-sharp golden contour lines, nón lá weave, face profile, áo dài folds & turquoise ribbon
+    this.mainMaterial = new THREE.ShaderMaterial({
+      vertexShader: FIGURE_VERTEX_SHADER,
+      fragmentShader: FIGURE_FRAGMENT_SHADER,
+      uniforms: {
+        uConverge: { value: 0 },
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+        uPixelRatio: { value: dpr },
+        uSwayAmp: { value: SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.022 },
+        uSwaySpeed: { value: SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.15 },
+        uReducedMotion: { value: 0 },
+        uTwinkleStrength: { value: 0.20 },
+        uMaxPointSize: { value: 2.05 },
+        uSoftness: { value: 0.12 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
+
+    // Layer 3: Radiant additive starlight glints along rim highlights & trailing stardust
+    this.glintMaterial = new THREE.ShaderMaterial({
+      vertexShader: FIGURE_VERTEX_SHADER,
+      fragmentShader: FIGURE_FRAGMENT_SHADER,
+      uniforms: {
+        uConverge: { value: 0 },
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+        uPixelRatio: { value: dpr },
+        uSwayAmp: { value: SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.022 },
+        uSwaySpeed: { value: SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.15 },
+        uReducedMotion: { value: 0 },
+        uTwinkleStrength: { value: 0.55 },
+        uMaxPointSize: { value: 2.55 },
+        uSoftness: { value: 0.06 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    // Ground Contact Shadow & Horizontal Stardust Pool
+    this.groundDustMaterial = new THREE.ShaderMaterial({
+      vertexShader: GROUND_DUST_VERTEX_SHADER,
+      fragmentShader: GROUND_DUST_FRAGMENT_SHADER,
+      uniforms: {
+        uOpacity: { value: 0 },
+        uTime: { value: 0 },
+        uPixelRatio: { value: dpr },
+        uReducedMotion: { value: 0 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.corePoints = null;
+    this.mainPoints = null;
+    this.glintPoints = null;
+    this.groundShadowMesh = null;
+    this.groundDustPoints = null;
+
+    this._buildGroundContactLayer();
+    this.setImage(SNOW_GIRL_2D_CONFIG.imageUrl);
   }
 
   /**
-   * Generates 15,000 normalized particles (y in [0, 1], feet at y = 0, nón lá apex at y = 1.0)
-   * depicting a slender girl wearing a Vietnamese nón lá standing in 3/4 profile facing right
-   * toward the Christmas tree.
+   * Builds the physical snow grounding contact point (`điểm tiếp đất`):
+   * - Soft elliptical contact shadow lying flush on the snow directly beneath both shoes.
+   * - 5,000 horizontal frosty-white & pale-gold stardust particles pooled on the snow beneath her soles.
    */
-  _buildStandingNonLaGirl() {
-    const count = this.particleCount;
-    const flipSign = SNOW_GIRL_2D_CONFIG.flipX ? -1 : 1;
+  _buildGroundContactLayer() {
+    // 1. Contact shadow plane lying flat on XZ snow surface
+    const shadowGeo = new THREE.PlaneGeometry(1.18, 0.36);
+    shadowGeo.rotateX(-Math.PI * 0.5);
+    this._shadowMat = new THREE.MeshBasicMaterial({
+      map: createContactShadowTexture(),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    this.groundShadowMesh = new THREE.Mesh(shadowGeo, this._shadowMat);
+    this.groundShadowMesh.position.set(0.08, 0.015, 0.0);
+    this.groundShadowMesh.renderOrder = 1;
+    this.groundGroup.add(this.groundShadowMesh);
 
+    // 2. Horizontal frosty-gold stardust pool directly under her shoes on the snow
+    const count = Math.max(1000, Number(SNOW_GIRL_2D_CONFIG.groundDustCount) || 5000);
     const positions = new Float32Array(count * 3);
-    const startPositions = new Float32Array(count * 3);
-    const targetPositions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
-    const alphaWeights = new Float32Array(count);
-    const swayWeights = new Float32Array(count);
+    const alphas = new Float32Array(count);
     const randoms = new Float32Array(count);
 
-    // Warm cream-gold palette catching warm light from the Christmas tree on her right side
-    const colTreeRim = new THREE.Color(0xfff9e6);
-    const colGold = new THREE.Color(0xf8d786);
-    const colWarmAmber = new THREE.Color(0xcf9446);
-    const tmpCol = new THREE.Color();
-
-    // Tilted nón lá parameters (slightly tilted back as she looks up toward the tree star on the right)
-    const hatApexX = -0.028;
-    const hatApexY = 1.0;
-    const hatCenterX = 0.008;
-    const hatCenterY = 0.872;
-    const hatHalfW = 0.215; // unmistakable graceful nón lá brim width
-    const hatTilt = -0.17; // tilts slightly back to left so her face looks up-right at the tree
-    const cosT = Math.cos(hatTilt);
-    const sinT = Math.sin(hatTilt);
-
-    const rotHat = (lx, ly) => ({
-      x: hatCenterX + lx * cosT - ly * sinT,
-      y: hatCenterY + lx * sinT + ly * cosT,
-    });
+    const colFrostWhite = new THREE.Color(0xe6f2ff);
+    const colFrostCyan = new THREE.Color(0x9ec8eb);
+    const colWarmGold = new THREE.Color(0xffe096);
+    const tmp = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
-      const r = Math.random();
-      let x = 0;
-      let y = 0;
-      let z = (Math.random() - 0.5) * 0.04;
-      let sway = 0;
-      let brightBoost = 0;
-      let sizeBase = 1.25;
-      let alphaBase = 0.72;
-
-      if (r < 0.25) {
-        // 1. NÓN LÁ (Vietnamese conical hat): crisp cone, bamboo ribs, concentric rings & glowing rim
-        const sub = Math.random();
-        if (sub < 0.24) {
-          // Bright luminous outer brim ellipse (front + back rim)
-          const ang = Math.random() * Math.PI * 2;
-          const lx = Math.cos(ang) * hatHalfW;
-          const ly = Math.sin(ang) * 0.026;
-          const p = rotHat(lx, ly);
-          x = p.x + (Math.random() - 0.5) * 0.006;
-          y = p.y + (Math.random() - 0.5) * 0.005;
-          z = Math.sin(ang) * 0.03;
-          brightBoost = 0.45;
-          sizeBase = 1.45;
-          alphaBase = 0.92;
-        } else if (sub < 0.46) {
-          // Concentric bamboo rings (vành nón) across the cone slope
-          const ringIdx = 1 + Math.floor(Math.random() * 5);
-          const u = ringIdx / 6.0; // 0 = apex, 1 = brim
-          const ang = Math.random() * Math.PI * 2;
-          const rad = hatHalfW * u;
-          const lx = Math.cos(ang) * rad;
-          const ly = (1.0 - u) * 0.132 + Math.sin(ang) * 0.022 * u;
-          const p = rotHat(lx, ly);
-          x = p.x;
-          y = p.y;
-          z = Math.sin(ang) * 0.025 * u;
-          brightBoost = 0.22;
-          sizeBase = 1.2;
-          alphaBase = 0.82;
-        } else {
-          // Filled conical hat surface (with subtle radial rib emphasis)
-          const u = Math.sqrt(Math.random());
-          const ang = Math.random() * Math.PI * 2;
-          const rad = hatHalfW * u;
-          const lx = Math.cos(ang) * rad;
-          const ly = (1.0 - u) * 0.132 + Math.sin(ang) * 0.024 * u;
-          const p = rotHat(lx, ly);
-          x = p.x + (Math.random() - 0.5) * 0.005;
-          y = p.y + (Math.random() - 0.5) * 0.004;
-          z = Math.sin(ang) * 0.028 * u;
-          // Brighter on right slope facing the Christmas tree
-          brightBoost = Math.max(0, Math.cos(ang)) * 0.28 + (1.0 - u) * 0.15;
-          sizeBase = 1.15;
-          alphaBase = 0.64;
-        }
-        // Subtle silk chin-strap (quai nón) for ~5% of hat particles
-        if (sub > 0.94) {
-          const t = Math.random();
-          x = 0.015 + Math.sin(t * Math.PI) * 0.022 + (Math.random() - 0.5) * 0.004;
-          y = 0.77 + t * 0.095;
-          brightBoost = 0.35;
-          alphaBase = 0.85;
-        }
-      } else if (r < 0.33) {
-        // 2. Head & delicate upturned profile gazing toward the tree
-        const ang = Math.random() * Math.PI * 2;
-        const rad = Math.sqrt(Math.random());
-        const edge = Math.random() < 0.32 ? 0.92 + Math.random() * 0.08 : rad;
-        x = 0.022 + Math.cos(ang) * 0.044 * edge;
-        y = 0.825 + Math.sin(ang) * 0.048 * edge;
-        brightBoost = Math.max(0, Math.cos(ang)) * 0.35;
-        sizeBase = 1.2;
-        alphaBase = 0.78;
-      } else if (r < 0.48) {
-        // 3. Long hair flowing gently backward to the left in the winter breeze
-        const t = Math.random(); // 0 = under nón lá, 1 = wind-swept tips
-        const strand = (Math.random() - 0.5) * 0.055;
-        const curveX = -0.012 - t * 0.135 - Math.pow(t, 1.7) * 0.055 + strand * (0.4 + t * 0.9);
-        const curveY = 0.84 - t * 0.255 + Math.sin(t * 3.6 + strand * 14) * 0.018;
-        x = curveX;
-        y = curveY;
-        sway = 0.25 + t * 0.95;
-        brightBoost = (1.0 - t) * 0.18;
-        sizeBase = 1.1 + (1.0 - t) * 0.25;
-        alphaBase = 0.76 * (1.0 - t * 0.38);
-      } else if (r < 0.62) {
-        // 4. Neck, graceful shoulders & slender upper torso / winter coat
-        const t = Math.random(); // 0 = waist (0.52), 1 = neck/collar (0.78)
-        y = 0.52 + t * 0.26;
-        const halfW = t > 0.88
-          ? 0.018
-          : 0.036 + Math.sin(t * Math.PI) * 0.024;
-        const side = (Math.random() * 2 - 1);
-        // Emphasize silhouette rim for crisp figure readability
-        const spread = Math.random() < 0.3 ? Math.sign(side) * (0.82 + Math.random() * 0.18) : side;
-        x = 0.008 + spread * halfW + (t - 0.5) * 0.015;
-        sway = (1.0 - t) * 0.15;
-        brightBoost = spread > 0.3 ? 0.32 : 0.0;
-        sizeBase = 1.22;
-        alphaBase = 0.76;
-      } else if (r < 0.70) {
-        // 5. Delicate arm: front hand gently raised touching the brim of her nón lá / holding scarf
-        if (Math.random() < 0.68) {
-          // Right arm raised gracefully toward nón lá front brim
-          const upper = Math.random() < 0.48;
-          const p = upper
-            ? sampleSegment(0.035, 0.715, 0.095, 0.69, 0.016, 0.013)
-            : sampleSegment(0.095, 0.69, 0.145, 0.825, 0.013, 0.010);
-          x = p.x;
-          y = p.y;
-          z = p.z;
-          brightBoost = 0.34;
-          sizeBase = 1.22;
-          alphaBase = 0.82;
-        } else {
-          // Left arm resting softly along her coat
-          const p = sampleSegment(-0.028, 0.71, -0.055, 0.54, 0.016, 0.012);
-          x = p.x;
-          y = p.y;
-          z = p.z;
-          sway = 0.15;
-          sizeBase = 1.15;
-          alphaBase = 0.68;
-        }
-      } else if (r < 0.92) {
-        // 6. Flowing winter dress / long áo dài skirt billowing gently to the left
-        const t = Math.random(); // 0 = waist (0.53), 1 = hem (0.10)
-        y = 0.53 - t * 0.43;
-        const leftFlare = -0.042 - Math.pow(t, 1.28) * 0.175;
-        const rightEdge = 0.042 + Math.pow(t, 1.15) * 0.052;
-        const u = Math.random();
-        // Slightly denser along front edge & flowing hem
-        const biasedU = Math.random() < 0.22 ? (Math.random() < 0.5 ? u * 0.14 : 1.0 - u * 0.14) : u;
-        x = leftFlare + (rightEdge - leftFlare) * biasedU;
-        // Soft curved dress hem
-        y += Math.sin(biasedU * Math.PI) * 0.018 * t;
-        sway = Math.pow(t, 1.15) * (0.35 + (1.0 - biasedU) * 0.75);
-        brightBoost = biasedU > 0.72 ? 0.34 : (1.0 - t) * 0.1;
-        sizeBase = 1.18 + (t > 0.85 ? 0.22 : 0);
-        alphaBase = 0.74 * (1.0 - Math.max(0, (1.0 - biasedU) * t - 0.55) * 0.45);
-      } else {
-        // 7. Slender legs / winter boots grounded cleanly on the snow (y = 0.0 .. 0.12)
-        const legIdx = Math.random() < 0.52 ? 0 : 1;
-        const lx = legIdx === 0 ? -0.018 : 0.024;
-        const p = sampleSegment(lx, 0.13, lx + (legIdx === 0 ? -0.005 : 0.008), 0.005, 0.017, 0.015);
-        x = p.x;
-        y = Math.max(0, p.y);
-        z = p.z;
-        brightBoost = legIdx === 1 ? 0.22 : 0.0;
-        sizeBase = 1.2;
-        alphaBase = 0.80;
-      }
-
-      const tx = x * flipSign;
-      const ty = y;
-      const tz = z;
-
-      // Swirling stardust start position for smooth EXPLODE -> SNOW entrance
-      const angle = Math.random() * Math.PI * 2;
-      const spreadR = 0.7 + Math.random() * 1.5;
-      const sx = tx + Math.cos(angle) * spreadR;
-      const sy = ty + (Math.random() - 0.3) * 1.1;
-      const sz = (Math.random() - 0.5) * 1.6;
+      // Elliptical horizontal pool concentrated right under the two shoes and feathering outward
+      const ang = Math.random() * Math.PI * 2;
+      const radial = Math.pow(Math.random(), 0.72);
+      const rx = 0.68;
+      const rz = 0.17;
+      const px = 0.06 + Math.cos(ang) * radial * rx;
+      const pz = Math.sin(ang) * radial * rz;
+      // Slight gentle dust wisps rising just 0..0.04 above snow surface
+      const py = 0.012 + Math.pow(Math.random(), 2.4) * 0.055 * (1.0 - radial * 0.6);
 
       const i3 = i * 3;
-      positions[i3] = tx;
-      positions[i3 + 1] = ty;
-      positions[i3 + 2] = tz;
+      positions[i3] = px;
+      positions[i3 + 1] = py;
+      positions[i3 + 2] = pz;
 
-      startPositions[i3] = sx;
-      startPositions[i3 + 1] = sy;
-      startPositions[i3 + 2] = sz;
-
-      targetPositions[i3] = tx;
-      targetPositions[i3 + 1] = ty;
-      targetPositions[i3 + 2] = tz;
-
-      // Subtle warm tree-light gradient: brighter champagne-white on right side facing tree
-      const lightFacing = Math.min(1, Math.max(0, 0.32 + (x + 0.16) * 1.35 + brightBoost));
-      if (lightFacing > 0.62) {
-        tmpCol.copy(colGold).lerp(colTreeRim, (lightFacing - 0.62) / 0.38);
+      // Closer to shoes -> subtle frosty-white & gold reflection; stays low & delicate so both shoes stay 100% crisp
+      const centerMix = 1.0 - radial;
+      const rCol = Math.random();
+      if (rCol < 0.34 * centerMix + 0.10) {
+        tmp.copy(colWarmGold).lerp(colFrostWhite, Math.random() * 0.65);
       } else {
-        tmpCol.copy(colWarmAmber).lerp(colGold, lightFacing / 0.62);
+        tmp.copy(colFrostCyan).lerp(colFrostWhite, centerMix * 0.78 + Math.random() * 0.22);
       }
 
-      colors[i3] = tmpCol.r;
-      colors[i3 + 1] = tmpCol.g;
-      colors[i3 + 2] = tmpCol.b;
+      colors[i3] = tmp.r;
+      colors[i3 + 1] = tmp.g;
+      colors[i3 + 2] = tmp.b;
 
-      sizes[i] = sizeBase + Math.random() * 0.35;
-      alphaWeights[i] = Math.min(0.96, alphaBase);
-      swayWeights[i] = sway;
+      sizes[i] = 0.85 + centerMix * 0.85 + Math.random() * 0.35;
+      alphas[i] = (0.10 + 0.42 * centerMix * centerMix) * (0.65 + Math.random() * 0.35);
       randoms[i] = Math.random();
     }
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('aStartPos', new THREE.BufferAttribute(startPositions, 3));
-    geo.setAttribute('aTargetPos', new THREE.BufferAttribute(targetPositions, 3));
     geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
     geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
-    geo.setAttribute('aAlphaWeight', new THREE.BufferAttribute(alphaWeights, 1));
-    geo.setAttribute('aSwayWeight', new THREE.BufferAttribute(swayWeights, 1));
+    geo.setAttribute('aAlpha', new THREE.BufferAttribute(alphas, 1));
     geo.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
 
-    if (this.points) {
-      this.group.remove(this.points);
-      this.points.geometry.dispose();
+    this.groundDustPoints = new THREE.Points(geo, this.groundDustMaterial);
+    this.groundDustPoints.renderOrder = 2;
+    this.groundGroup.add(this.groundDustPoints);
+  }
+
+  /**
+   * Loads the reference artwork and extracts 85,000 high-fidelity particles cleanly separated
+   * from the dark sky & stray background stars.
+   */
+  setImage(url) {
+    if (!url || typeof Image === 'undefined') return;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        this._extractMultiLayerParticles(img);
+        this.usingImageAsset = true;
+      }
+    };
+    img.onerror = () => {};
+    img.src = url;
+  }
+
+  _extractMultiLayerParticles(img) {
+    const maxSide = 440;
+    const imgAspect = img.naturalWidth / img.naturalHeight;
+    const cw = imgAspect >= 1 ? maxSide : Math.max(120, Math.round(maxSide * imgAspect));
+    const ch = imgAspect >= 1 ? Math.max(120, Math.round(maxSide / imgAspect)) : maxSide;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, cw, ch);
+    const { data } = ctx.getImageData(0, 0, cw, ch);
+
+    // Estimate local dark-navy sky background from 4 corners for clean gradient-aware extraction
+    const tl = sampleSkyPatch(data, cw, ch, 2, 2, Math.floor(cw * 0.22), Math.floor(ch * 0.14));
+    const tr = sampleSkyPatch(data, cw, ch, Math.floor(cw * 0.78), 2, cw - 2, Math.floor(ch * 0.14));
+    const bl = sampleSkyPatch(data, cw, ch, 2, Math.floor(ch * 0.78), Math.floor(cw * 0.18), Math.floor(ch * 0.90));
+    const br = sampleSkyPatch(data, cw, ch, Math.floor(cw * 0.80), Math.floor(ch * 0.50), cw - 4, Math.floor(ch * 0.70));
+
+    const total = cw * ch;
+    const signalArr = new Float32Array(total);
+    const edgeArr = new Float32Array(total);
+    const rArr = new Float32Array(total);
+    const gArr = new Float32Array(total);
+    const bArr = new Float32Array(total);
+
+    for (let y = 0; y < ch; y++) {
+      const ny = y / (ch - 1);
+      for (let x = 0; x < cw; x++) {
+        const nx = x / (cw - 1);
+
+        // Exclude tiny cyan crop artifact at far-right edge and bottom strip far below shoe soles
+        if ((nx > 0.92 && ny > 0.70) || ny > 0.992) continue;
+
+        const idx = (y * cw + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+
+        // Bilinear sky background color at (nx, ny)
+        const bgR = (tl[0] * (1 - nx) + tr[0] * nx) * (1 - ny) + (bl[0] * (1 - nx) + br[0] * nx) * ny;
+        const bgG = (tl[1] * (1 - nx) + tr[1] * nx) * (1 - ny) + (bl[1] * (1 - nx) + br[1] * nx) * ny;
+        const bgB = (tl[2] * (1 - nx) + tr[2] * nx) * (1 - ny) + (bl[2] * (1 - nx) + br[2] * nx) * ny;
+
+        const dr = Math.max(0, r - bgR);
+        const dg = Math.max(0, g - bgG);
+        const db = Math.max(0, b - bgB);
+
+        // Golden warmth + luminance lift cleanly separates figure & cyan ribbon from dark blue sky
+        const lumLift = (0.36 * dr + 0.44 * dg + 0.20 * db) / 255;
+        const warmLift = Math.max(0, (r - b) - (bgR - bgB)) / 255;
+        const sig = Math.min(1.0, lumLift * 1.18 + warmLift * 0.32);
+
+        const flat = y * cw + x;
+        signalArr[flat] = sig;
+
+        // Clean background-subtracted emission tint preserving exact gold, cream & cyan ribbon hue
+        const boost = 1.0 / Math.max(0.18, Math.min(1.0, sig * 1.35 + 0.18));
+        rArr[flat] = Math.min(1.0, (dr / 255) * boost * 1.08 + (r / 255) * 0.22);
+        gArr[flat] = Math.min(1.0, (dg / 255) * boost * 1.05 + (g / 255) * 0.20);
+        bArr[flat] = Math.min(1.0, (db / 255) * boost * 0.96 + (b / 255) * 0.14);
+      }
     }
 
-    this.points = new THREE.Points(geo, this.material);
-    this.points.renderOrder = 3;
-    this.group.add(this.points);
+    // Release temporary canvas memory immediately
+    canvas.width = 0;
+    canvas.height = 0;
+
+    // Connected-component mask keeps ONLY the girl + ribbons + flowing áo dài + trails (zero stray sky stars!)
+    const fgMask = buildLargestComponentMask(signalArr, cw, ch, 0.088, 7);
+
+    // Compute local edge contrast inside foreground so golden contours & facial features stay razor-sharp
+    let minX = cw;
+    let maxX = 0;
+    let minY = ch;
+    let maxY = 0;
+
+    for (let y = 1; y < ch - 1; y++) {
+      for (let x = 1; x < cw - 1; x++) {
+        const flat = y * cw + x;
+        if (!fgMask[flat] || signalArr[flat] < 0.052) continue;
+
+        const gx = signalArr[flat + 1] - signalArr[flat - 1];
+        const gy = signalArr[flat + cw] - signalArr[flat - cw];
+        edgeArr[flat] = Math.min(1.0, Math.hypot(gx, gy) * 2.6);
+
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+
+    if (maxX <= minX || maxY <= minY) return;
+
+    // Detect exact bottom edge of her two dainty shoes (around nx in [0.40, 0.78], ny up to 0.985)
+    let shoeBottomY = maxY;
+    for (let y = Math.floor(ch * 0.986); y >= Math.floor(ch * 0.90); y--) {
+      let strongCount = 0;
+      for (let x = Math.floor(cw * 0.42); x <= Math.floor(cw * 0.76); x++) {
+        const f = y * cw + x;
+        if (fgMask[f] && signalArr[f] > 0.15) strongCount++;
+      }
+      if (strongCount >= 3) {
+        shoeBottomY = y;
+        break;
+      }
+    }
+
+    const boxH = Math.max(1, shoeBottomY - minY);
+    const boxW = Math.max(1, maxX - minX);
+    this._aspect = boxW / boxH;
+
+    // Compute shoe horizontal center so shoes align cleanly right over the 3D ground contact point
+    let shoeSumX = 0;
+    let shoeWeight = 0;
+    for (let y = Math.max(0, shoeBottomY - 14); y <= shoeBottomY; y++) {
+      for (let x = Math.floor(cw * 0.40); x <= Math.floor(cw * 0.78); x++) {
+        const f = y * cw + x;
+        if (fgMask[f] && signalArr[f] > 0.16) {
+          shoeSumX += x * signalArr[f];
+          shoeWeight += signalArr[f];
+        }
+      }
+    }
+    const shoeCenterX = shoeWeight > 0 ? shoeSumX / shoeWeight : (minX + maxX) * 0.56;
+    const flipSign = SNOW_GIRL_2D_CONFIG.flipX ? -1 : 1;
+
+    // Map pixel (px, py) -> normalized coordinates with shoe soles anchored strictly at ty = 0, shoe center at tx = 0
+    const toLocalXY = (px, py) => ({
+      tx: ((px - shoeCenterX) / boxH) * flipSign,
+      ty: Math.max(-0.015, (shoeBottomY - py) / boxH),
+    });
+
+    // Helper: spatially weighted breeze sway (0 at shoes & ground; graceful flow on left ribbons & back áo dài)
+    const computeSway = (nx, ny) => {
+      if (ny > 0.87) return 0.0; // Feet & ankle zone locked strictly to snow contact point
+      // Upper left streaming ribbons & hair
+      if (nx < 0.50 && ny < 0.50) {
+        const distLeft = Math.max(0, (0.50 - nx) / 0.46);
+        return Math.min(1.0, Math.pow(distLeft, 1.1) * 1.15);
+      }
+      // Lower left billowing back áo dài panel & trailing stardust arcs
+      if (nx < 0.50 && ny >= 0.50) {
+        const distLeft = Math.max(0, (0.50 - nx) / 0.44);
+        const verticalBell = Math.sin(Math.min(1, (ny - 0.48) / 0.40) * Math.PI);
+        return Math.min(1.0, Math.pow(distLeft, 1.05) * verticalBell * 1.05);
+      }
+      return 0.03; // Subtle calm posture while gazing steadily at the Christmas tree
+    };
+
+    // Build tight non-bridging interior core mask (radius 2) so dark midnight core NEVER bleeds into empty air gaps
+    const tightCoreMask = buildLargestComponentMask(signalArr, cw, ch, 0.14, 2);
+
+    // Build CDF tables for:
+    // (A) Main figure particles, (B) Hero additive glints, (C) Translucent smoky midnight interior core
+    const mainIdx = [];
+    const mainCdf = [];
+    let mainAcc = 0;
+
+    const glintIdx = [];
+    const glintCdf = [];
+    let glintAcc = 0;
+
+    const coreIdx = [];
+    for (let y = minY; y <= shoeBottomY; y++) {
+      const ny = y / (ch - 1);
+      // Find contiguous enclosed spans strictly inside the tight figure contour
+      let rowL = -1;
+      let rowR = -1;
+      for (let x = minX; x <= maxX; x++) {
+        const f = y * cw + x;
+        if (!fgMask[f]) continue;
+        const s = signalArr[f];
+        if (tightCoreMask[f] && s > 0.22) {
+          if (rowL < 0) rowL = x;
+          rowR = x;
+        }
+        if (s < 0.055) continue;
+
+        // Keep 100% of both dainty shoes crisp all the way to shoeBottomY; remove only diffuse JPEG floor fog below
+        const isShoeZone = x >= cw * 0.40 && x <= cw * 0.77;
+        const effSig = !isShoeZone && y > shoeBottomY - 12 ? s * 0.25 : s;
+        if (effSig < 0.052) continue;
+
+        // Strong contour + bright stardust emphasis keeps face, nón lá weave, fingers, shoes & áo dài folds ultra-crisp
+        const wMain = Math.pow(effSig, 0.96) + edgeArr[f] * 1.35;
+        mainAcc += wMain;
+        mainIdx.push(f);
+        mainCdf.push(mainAcc);
+
+        if (effSig > 0.40) {
+          const wGlint = Math.pow(effSig - 0.36, 1.8) + edgeArr[f] * 0.35;
+          glintAcc += wGlint;
+          glintIdx.push(f);
+          glintCdf.push(glintAcc);
+        }
+      }
+
+      // Populate translucent dark midnight-velvet interior core strictly inside closed torso/dress/trousers/face
+      if (rowL >= 0 && rowR - rowL > 6 && ny > 0.08 && ny < 0.965) {
+        const minCoreX = ny < 0.56 ? Math.floor(cw * 0.48) : (ny > 0.78 ? Math.floor(cw * 0.40) : Math.floor(cw * 0.28));
+        const spanStart = Math.max(rowL, minCoreX);
+        for (let x = spanStart + 2; x < rowR - 2; x++) {
+          const f = y * cw + x;
+          if (tightCoreMask[f] && signalArr[f] < 0.22) {
+            coreIdx.push(f);
+          }
+        }
+      }
+    }
+
+    const totalTarget = Math.max(20000, Number(SNOW_GIRL_2D_CONFIG.particleCount) || 110000);
+    const coreCount = Math.min(14000, Math.round(totalTarget * 0.13));
+    const glintCount = Math.min(4000, Math.round(totalTarget * 0.036));
+    const mainCount = Math.max(10000, totalTarget - coreCount - glintCount);
+
+    const sampleCdf = (cdf, indices, acc) => {
+      const target = Math.random() * acc;
+      let lo = 0;
+      let hi = cdf.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (cdf[mid] < target) lo = mid + 1;
+        else hi = mid;
+      }
+      return indices[lo];
+    };
+
+    const buildPointCloud = (count, generatorFn, material, renderOrder) => {
+      const positions = new Float32Array(count * 3);
+      const startPositions = new Float32Array(count * 3);
+      const targetPositions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const sizes = new Float32Array(count);
+      const alphaWeights = new Float32Array(count);
+      const swayWeights = new Float32Array(count);
+      const randoms = new Float32Array(count);
+
+      for (let i = 0; i < count; i++) {
+        const p = generatorFn(i);
+        const i3 = i * 3;
+        positions[i3] = p.tx;
+        positions[i3 + 1] = p.ty;
+        positions[i3 + 2] = p.tz;
+
+        const ang = Math.random() * Math.PI * 2;
+        const spreadR = 0.55 + Math.random() * 1.25;
+        startPositions[i3] = p.tx + Math.cos(ang) * spreadR;
+        startPositions[i3 + 1] = p.ty + (Math.random() - 0.3) * 1.05;
+        startPositions[i3 + 2] = (Math.random() - 0.5) * 1.5;
+
+        targetPositions[i3] = p.tx;
+        targetPositions[i3 + 1] = p.ty;
+        targetPositions[i3 + 2] = p.tz;
+
+        colors[i3] = p.cr;
+        colors[i3 + 1] = p.cg;
+        colors[i3 + 2] = p.cb;
+
+        sizes[i] = p.size;
+        alphaWeights[i] = p.alpha;
+        swayWeights[i] = p.sway;
+        randoms[i] = Math.random();
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('aStartPos', new THREE.BufferAttribute(startPositions, 3));
+      geo.setAttribute('aTargetPos', new THREE.BufferAttribute(targetPositions, 3));
+      geo.setAttribute('aColor', new THREE.BufferAttribute(colors, 3));
+      geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+      geo.setAttribute('aAlphaWeight', new THREE.BufferAttribute(alphaWeights, 1));
+      geo.setAttribute('aSwayWeight', new THREE.BufferAttribute(swayWeights, 1));
+      geo.setAttribute('aRandom', new THREE.BufferAttribute(randoms, 1));
+
+      const pts = new THREE.Points(geo, material);
+      pts.renderOrder = renderOrder;
+      return pts;
+    };
+
+    // Dispose any previous geometry safely
+    for (const old of [this.corePoints, this.mainPoints, this.glintPoints]) {
+      if (old) {
+        this.figureGroup.remove(old);
+        old.geometry.dispose();
+      }
+    }
+
+    // 1. Layer 1: Translucent smoky midnight core (gives unmistakable dark-core luxury contrast over snow)
+    if (coreIdx.length > 0 && coreCount > 0) {
+      this.corePoints = buildPointCloud(
+        coreCount,
+        () => {
+          const flat = coreIdx[Math.floor(Math.random() * coreIdx.length)];
+          const px = (flat % cw) + (Math.random() - 0.5) * 1.2;
+          const py = ((flat - (flat % cw)) / cw) + (Math.random() - 0.5) * 1.2;
+          const nx = px / (cw - 1);
+          const ny = py / (ch - 1);
+          const { tx, ty } = toLocalXY(px, py);
+          return {
+            tx,
+            ty,
+            tz: -0.025 + (Math.random() - 0.5) * 0.015,
+            cr: 0.045,
+            cg: 0.092,
+            cb: 0.195,
+            size: 2.8 + Math.random() * 1.6,
+            alpha: 0.28 + Math.random() * 0.14,
+            sway: computeSway(nx, ny),
+          };
+        },
+        this.coreMaterial,
+        2
+      );
+      this.figureGroup.add(this.corePoints);
+    }
+
+    // 2. Layer 2: Ultra-sharp golden contour, nón lá weave, smiling profile, áo dài folds & turquoise ribbon
+    if (mainIdx.length > 0) {
+      this.mainPoints = buildPointCloud(
+        mainCount,
+        () => {
+          const flat = sampleCdf(mainCdf, mainIdx, mainAcc);
+          const px = (flat % cw) + (Math.random() - 0.5) * 0.46;
+          const py = ((flat - (flat % cw)) / cw) + (Math.random() - 0.5) * 0.46;
+          const nx = px / (cw - 1);
+          const ny = py / (ch - 1);
+          const { tx, ty } = toLocalXY(px, py);
+
+          const sig = signalArr[flat];
+          const edge = edgeArr[flat];
+          const intensity = Math.min(1.0, sig * 0.92 + edge * 0.36);
+
+          // Preserve authentic reference colors (champagne-gold rim, warm amber folds, icy-cyan ribbon accent)
+          const cr = Math.min(1.0, rArr[flat] * (0.88 + intensity * 0.26));
+          const cg = Math.min(1.0, gArr[flat] * (0.86 + intensity * 0.24));
+          const cb = Math.min(1.0, bArr[flat] * (0.82 + intensity * 0.20));
+
+          return {
+            tx,
+            ty,
+            tz: (Math.random() - 0.5) * 0.018,
+            cr,
+            cg,
+            cb,
+            size: 0.82 + intensity * 0.88 + Math.random() * 0.22,
+            alpha: 0.32 + intensity * 0.66,
+            sway: computeSway(nx, ny),
+          };
+        },
+        this.mainMaterial,
+        3
+      );
+      this.figureGroup.add(this.mainPoints);
+    }
+
+    // 3. Layer 3: Radiant additive starlight glints on brightest stardust peaks
+    if (glintIdx.length > 0 && glintCount > 0) {
+      this.glintPoints = buildPointCloud(
+        glintCount,
+        () => {
+          const flat = sampleCdf(glintCdf, glintIdx, glintAcc);
+          const px = (flat % cw) + (Math.random() - 0.5) * 0.9;
+          const py = ((flat - (flat % cw)) / cw) + (Math.random() - 0.5) * 0.9;
+          const nx = px / (cw - 1);
+          const ny = py / (ch - 1);
+          const { tx, ty } = toLocalXY(px, py);
+
+          return {
+            tx,
+            ty,
+            tz: 0.015 + (Math.random() - 0.5) * 0.02,
+            cr: Math.min(1.0, rArr[flat] * 1.12),
+            cg: Math.min(1.0, gArr[flat] * 1.08),
+            cb: Math.min(1.0, bArr[flat] * 1.02),
+            size: 1.05 + Math.random() * 1.15,
+            alpha: 0.20 + signalArr[flat] * 0.34,
+            sway: computeSway(nx, ny),
+          };
+        },
+        this.glintMaterial,
+        4
+      );
+      this.figureGroup.add(this.glintPoints);
+    }
+
+    this.particleCount = mainCount + coreCount + glintCount + (SNOW_GIRL_2D_CONFIG.groundDustCount || 5000);
     this._applyDimensions();
   }
 
   _applyDimensions() {
-    if (!this.points) return;
     const h = Math.max(0.5, this._baseHeight);
-    this.points.scale.set(h, h, h);
+    this.figureGroup.scale.set(h, h, h);
+    // Scale ground contact shadow & stardust pool proportionally with figure height
+    const gScale = h * 0.48;
+    this.groundGroup.scale.set(gScale, gScale, gScale);
   }
 
   /**
-   * Positions the standing girl right beside the spinning Christmas tree on both desktop & mobile.
+   * Anchors her shoes directly onto the physical 3D wide snow surface (`getWideSnowHeight`)
+   * on the left side near the spinning Christmas tree across both desktop & mobile.
    */
   updateLayout(camera) {
     const isPortrait = camera.aspect < 0.9;
     const preset = isPortrait
-      ? SNOW_GIRL_2D_CONFIG.portrait || { x: -0.92, yOffset: 0.02, z: 1.05, height: 1.72 }
-      : SNOW_GIRL_2D_CONFIG.landscape || { x: -0.95, yOffset: 0.02, z: 1.05, height: 2.38 };
+      ? SNOW_GIRL_2D_CONFIG.portrait || { x: -1.22, yOffset: -0.02, z: 1.15, height: 2.15 }
+      : SNOW_GIRL_2D_CONFIG.landscape || { x: -1.45, yOffset: -0.02, z: 1.15, height: 3.18 };
 
     this._baseHeight = preset.height;
-    this.group.position.set(preset.x, this._baseGroundY + (preset.yOffset || 0), preset.z);
+    const exactSnowY = getWideSnowHeight(preset.x, preset.z);
+    this.group.position.set(preset.x, exactSnowY + (preset.yOffset || 0), preset.z);
     this._applyDimensions();
   }
 
   onResize(camera) {
-    this.material.uniforms.uPixelRatio.value = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.coreMaterial.uniforms.uPixelRatio.value = dpr;
+    this.mainMaterial.uniforms.uPixelRatio.value = dpr;
+    this.glintMaterial.uniforms.uPixelRatio.value = dpr;
+    this.groundDustMaterial.uniforms.uPixelRatio.value = dpr;
     if (camera) {
       this.updateLayout(camera);
     }
   }
 
   /**
-   * Updates visibility, convergence swirl, fade-in opacity, and gentle breeze sway in SNOW state.
+   * Updates visibility, convergence swirl, living starlight twinkle, gentle left-ribbon wind sway,
+   * and ground contact shadow/stardust fade-in during SNOW.
    */
   update(elapsedTime, converge = 1.0, opacity = 0.0, reducedMotion = false) {
-    if (!SNOW_GIRL_2D_CONFIG.enabled || !this.points) {
+    if (!SNOW_GIRL_2D_CONFIG.enabled || !this.mainPoints) {
       this.group.visible = false;
       return;
     }
 
-    const maxOp = typeof SNOW_GIRL_2D_CONFIG.opacity === 'number' ? SNOW_GIRL_2D_CONFIG.opacity : 0.96;
+    const maxOp = typeof SNOW_GIRL_2D_CONFIG.opacity === 'number' ? SNOW_GIRL_2D_CONFIG.opacity : 1.0;
     const finalOpacity = Math.max(0, Math.min(1, opacity)) * maxOp;
     this.group.visible = finalOpacity > 0.005;
     if (!this.group.visible) return;
 
-    this.material.uniforms.uTime.value = elapsedTime;
-    this.material.uniforms.uConverge.value = Math.max(0, Math.min(1, converge));
-    this.material.uniforms.uOpacity.value = finalOpacity;
-    this.material.uniforms.uSwayAmp.value = SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.032;
-    this.material.uniforms.uSwaySpeed.value = SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.25;
-    this.material.uniforms.uReducedMotion.value = reducedMotion ? 1.0 : 0.0;
+    const conv = Math.max(0, Math.min(1, converge));
+    const swayAmp = SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.022;
+    const swaySpeed = SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.15;
+    const red = reducedMotion ? 1.0 : 0.0;
+
+    for (const mat of [this.coreMaterial, this.mainMaterial, this.glintMaterial]) {
+      mat.uniforms.uTime.value = elapsedTime;
+      mat.uniforms.uConverge.value = conv;
+      mat.uniforms.uOpacity.value = finalOpacity;
+      mat.uniforms.uSwayAmp.value = swayAmp;
+      mat.uniforms.uSwaySpeed.value = swaySpeed;
+      mat.uniforms.uReducedMotion.value = red;
+    }
+
+    // Ground contact shadow & stardust pool fade in smoothly as her feet land on the snow
+    const groundFade = finalOpacity * Math.pow(conv, 1.4);
+    if (this._shadowMat) {
+      this._shadowMat.opacity = groundFade * 0.92;
+    }
+    this.groundDustMaterial.uniforms.uTime.value = elapsedTime;
+    this.groundDustMaterial.uniforms.uOpacity.value = groundFade;
+    this.groundDustMaterial.uniforms.uReducedMotion.value = red;
   }
 }

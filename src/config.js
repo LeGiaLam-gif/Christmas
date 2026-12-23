@@ -513,24 +513,28 @@ export const SILHOUETTE_CONFIG = {
 };
 
 /**
- * Cấu hình riêng cho Actor 2D cô gái đội nón lá đứng nhìn cây thông ở trang 4 (SNOW).
- * Tách biệt hoàn toàn để dễ chỉnh vị trí, tỉ lệ hoặc độ sáng mà không ảnh hưởng đến cây thông hay trang.
+ * Cấu hình riêng cho Actor 2D cô gái áo dài đội nón lá đứng nhìn cây thông ở trang 4 (SNOW).
+ * Tách biệt hoàn toàn để dễ chỉnh vị trí, tỉ lệ, mật độ hạt hoặc điểm tiếp đất mà không ảnh hưởng trang.
  */
 export const SNOW_GIRL_2D_CONFIG = {
   // Bật/tắt nhân vật cô gái ở trang 4
   enabled: true,
-  // Số lượng hạt tạo hình cô gái đứng đội nón lá (mặc định 15.000 hạt)
-  particleCount: 15000,
-  // Vị trí & chiều cao trên máy tính (ngang) — cỡ vừa phải, đứng gần bên trái cây thông để hài hòa khung hình
-  landscape: { x: -0.95, yOffset: 0.02, z: 1.05, height: 2.38 },
+  // Ảnh mẫu tách hạt cô gái áo dài đội nón lá ngước nhìn cây thông
+  imageUrl: '/public/snow-girl-aodai.jpg',
+  // Tổng số hạt chính tạo hình cô gái, viền vàng phát sáng, nón lá, tà áo dài và bụi sao (110.000 hạt siêu mịn)
+  particleCount: 110000,
+  // Số lượng hạt bụi tuyết-vàng phát sáng tại điểm tiếp đất ngay dưới chân nhân vật
+  groundDustCount: 5500,
+  // Vị trí & chiều cao trên máy tính (ngang) — đứng gần bên trái cây thông, ngước nhìn lên cây thông
+  landscape: { x: -1.45, yOffset: -0.02, z: 1.15, height: 3.18 },
   // Vị trí & chiều cao trên điện thoại (dọc)
-  portrait: { x: -0.92, yOffset: 0.02, z: 1.05, height: 1.72 },
-  // Lật ngang nhân vật (true = quay mặt sang trái)
+  portrait: { x: -1.22, yOffset: -0.02, z: 1.15, height: 2.15 },
+  // Lật ngang nhân vật (false = quay mặt hướng sang phải nhìn cây thông)
   flipX: false,
-  // Độ sáng/rõ tổng thể của đám mây hạt (0.0 – 1.2)
-  opacity: 0.96,
-  // Biên độ đung đưa nhẹ tóc & tà váy theo gió tuyết (đặt 0 để đứng yên)
-  swayAmplitude: 0.032,
+  // Độ sáng/rõ tổng thể (0.0 – 1.2)
+  opacity: 1.0,
+  // Biên độ đung đưa nhẹ dải lụa tóc & tà áo dài sau theo gió tuyết (bàn chân luôn khóa chặt vào mặt tuyết)
+  swayAmplitude: 0.022,
   // Tốc độ nhịp gió nhẹ
-  swaySpeed: 1.25,
+  swaySpeed: 1.15,
 };
