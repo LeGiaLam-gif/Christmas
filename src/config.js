@@ -89,7 +89,7 @@ export const frost = {
 export const PHOTO_ITEMS = [
   {
     number: '01',
-    url: '/public/photos/01_A_Little_Warmth_for_dqn.jpg',
+    url: '/photos/01_A_Little_Warmth_for_dqn.jpg',
     caption: 'A Little Warmth, just for dqn',
     theme: 'aurora',
     date: '01 / 07',
@@ -101,7 +101,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '02',
-    url: '/public/photos/02_Wherever_You_Are.jpg',
+    url: '/photos/02_Wherever_You_Are.jpg',
     caption: "Wherever You Are, You'll Find Me Here",
     theme: 'cocoa',
     date: '02 / 07',
@@ -114,7 +114,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '03',
-    url: '/public/photos/03_Moments_of_Stillness.jpg',
+    url: '/photos/03_Moments_of_Stillness.jpg',
     caption: 'May Life Grant You Moments of Stillness',
     theme: 'forest',
     date: '03 / 07',
@@ -127,7 +127,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '04',
-    url: '/public/photos/04_May_Joy_Find_You.jpg',
+    url: '/photos/04_May_Joy_Find_You.jpg',
     caption: 'May Joy Find You When You Least Expect It',
     theme: 'lanterns',
     date: '04 / 07',
@@ -140,7 +140,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '05',
-    url: '/public/photos/05_May_the_Days_Ahead_Be_Kinder.jpg',
+    url: '/photos/05_May_the_Days_Ahead_Be_Kinder.jpg',
     caption: 'May the Days Ahead Be Kinder to You',
     theme: 'moon',
     date: '05 / 07',
@@ -154,7 +154,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '06',
-    url: '/public/photos/06_If_the_World_Grows_Heavy.jpg',
+    url: '/photos/06_If_the_World_Grows_Heavy.jpg',
     caption: 'If Ever the World Grows Too Heavy',
     theme: 'cabin',
     date: '06 / 07',
@@ -168,7 +168,7 @@ export const PHOTO_ITEMS = [
   },
   {
     number: '07',
-    url: '/public/photos/07_May_We_Meet_One_Day.jpg',
+    url: '/photos/07_May_We_Meet_One_Day.jpg',
     caption: 'Perhaps, One Day, Time Will Be Kind Enough to Let Us Meet',
     theme: 'bokeh',
     date: '07 / 07',
@@ -531,7 +531,7 @@ export const VILLAGE_CONFIG = {
 
 export const SILHOUETTE_CONFIG = {
   // Đường dẫn ảnh PNG nền trong suốt (giữ tương thích cũ)
-  imageUrl: '/public/silhouette.png',
+  imageUrl: '/silhouette.png',
   particleCount: 5200,
 };
 
@@ -543,7 +543,7 @@ export const SNOW_GIRL_2D_CONFIG = {
   // Bật/tắt nhân vật cô gái ở trang 4
   enabled: true,
   // Ảnh mẫu tách hạt cô gái áo dài đội nón lá ngước nhìn cây thông
-  imageUrl: '/public/snow-girl-aodai.jpg',
+  imageUrl: '/snow-girl-aodai.jpg',
   // Tổng số hạt chính tạo hình cô gái, viền vàng phát sáng, nón lá, tà áo dài và bụi sao (110.000 hạt siêu mịn)
   particleCount: 110000,
   // Số lượng hạt bụi tuyết-vàng phát sáng tại điểm tiếp đất ngay dưới chân nhân vật
@@ -574,7 +574,7 @@ export const AUDIO_CONFIG = {
   // Bật/tắt toàn bộ hệ thống nhạc nền (false = tắt hẳn nhạc và ẩn nút loa)
   enabled: true,
   // Đường dẫn tới file nhạc nền (nên đặt tên không dấu, không khoảng trắng trong public/sounds/, VD: bgm.mp3)
-  url: '/public/sounds/bgm.mp3',
+  url: '/sounds/bgm.mp3',
   // Âm lượng chính của nhạc nền (0.0 – 1.0; khuyến nghị 0.35 – 0.55 để nghe rõ ấm như nhạc nền)
   volume: 0.20,
   // Hệ số nhân âm lượng theo từng cảnh (nhân với `volume`, tự giới hạn tối đa 1.0)

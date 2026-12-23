@@ -58,12 +58,19 @@ const server = http.createServer((req, res) => {
   }
 
   const safePath = path.normalize(urlPath === '/' ? '/index.html' : urlPath).replace(/^(\.\.[/\\])+/, '');
-  const filePath = path.join(__dirname, safePath);
+  let filePath = path.join(__dirname, safePath);
 
   if (!filePath.startsWith(__dirname) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not Found');
-    return;
+    // Also serve public/* assets at root URL paths (matching Vite & Cloudflare Pages dist/)
+    const publicDir = path.join(__dirname, 'public');
+    const publicCandidate = path.join(publicDir, safePath);
+    if (publicCandidate.startsWith(publicDir) && fs.existsSync(publicCandidate) && !fs.statSync(publicCandidate).isDirectory()) {
+      filePath = publicCandidate;
+    } else {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not Found');
+      return;
+    }
   }
 
   const stat = fs.statSync(filePath);
