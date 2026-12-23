@@ -37,15 +37,22 @@ function createPlaceholderTexture() {
 function drawCaptionCanvas(canvas, caption, date) {
   const ctx = canvas.getContext('2d');
   const projectFont = TYPOGRAPHY_CONFIG.fontFamily || 'Belinda, "Great Vibes", cursive';
-  const captionPx = Number(TYPOGRAPHY_CONFIG.card?.galleryCaptionPx) || 28;
-  const datePx = Number(TYPOGRAPHY_CONFIG.card?.galleryDatePx) || 20;
+  const captionPx = Number(TYPOGRAPHY_CONFIG.card?.galleryCaptionPx) || 34;
+  const datePx = Number(TYPOGRAPHY_CONFIG.card?.galleryDatePx) || 24;
 
-  ctx.fillStyle = '#241222';
+  // Midnight-navy stationery base with thin antique-gold top accent matching the upgraded 3D card format
+  const bg = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+  bg.addColorStop(0.0, '#0a1830');
+  bg.addColorStop(0.5, '#102442');
+  bg.addColorStop(1.0, '#071224');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = '#ffe384';
-  ctx.strokeStyle = 'rgba(218, 28, 48, 0.82)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(223, 189, 118, 0.68)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+
+  ctx.fillStyle = '#edd088';
   ctx.font = `400 ${captionPx}px ${projectFont}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -56,7 +63,7 @@ function drawCaptionCanvas(canvas, caption, date) {
   let line = '';
   for (const w of words) {
     const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > 460 && line) {
+    if (ctx.measureText(test).width > 456 && line) {
       lines.push(line);
       line = w;
     } else {
@@ -66,19 +73,16 @@ function drawCaptionCanvas(canvas, caption, date) {
   if (line) lines.push(line);
 
   if (lines.length === 1) {
-    ctx.strokeText(lines[0], canvas.width / 2, 42, 472);
-    ctx.fillText(lines[0], canvas.width / 2, 42, 472);
+    ctx.fillText(lines[0], canvas.width / 2, 42, 466);
   } else {
-    ctx.strokeText(lines[0], canvas.width / 2, 28, 472);
-    ctx.fillText(lines[0], canvas.width / 2, 28, 472);
+    ctx.fillText(lines[0], canvas.width / 2, 28, 466);
     const second = lines.length > 2 ? `${lines.slice(1).join(' ')}` : lines[1];
-    ctx.strokeText(second, canvas.width / 2, 58, 472);
-    ctx.fillText(second, canvas.width / 2, 58, 472);
+    ctx.fillText(second, canvas.width / 2, 58, 466);
   }
 
-  ctx.fillStyle = '#f4cb74';
-  ctx.font = `400 ${datePx}px ${projectFont}`;
-  ctx.fillText(String(date || ''), canvas.width / 2, 90);
+  ctx.fillStyle = '#dec382';
+  ctx.font = `500 ${Math.max(16, Math.round(datePx * 0.78))}px "Cormorant Garamond", Georgia, serif`;
+  ctx.fillText(`✦  ${String(date || '')}  ✦`, canvas.width / 2, 91);
 }
 
 function createCaptionTexture(caption, date) {

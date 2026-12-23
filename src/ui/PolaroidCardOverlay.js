@@ -11,23 +11,75 @@ function clamp(v, lo, hi) {
 
 function createCornerFiligreeSvg(gradId) {
   return `
-    <svg viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <svg viewBox="0 0 84 84" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
-        <linearGradient id="${gradId}" x1="0" y1="0" x2="68" y2="68" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stop-color="#f2c45a"/>
-          <stop offset="48%" stop-color="#c98e27"/>
-          <stop offset="100%" stop-color="#7c5210"/>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#f7e1a0"/>
+          <stop offset="50%" stop-color="#d8b468"/>
+          <stop offset="100%" stop-color="#b89146"/>
         </linearGradient>
       </defs>
-      <path d="M5 56 V14 C5 8.5 8.5 5 14 5 H56" stroke="url(#${gradId})" stroke-width="1.8" stroke-linecap="round"/>
-      <path d="M10 42 V16 C10 12.2 12.2 10 16 10 H42" stroke="url(#${gradId})" stroke-width="1.1" stroke-opacity="0.85" stroke-linecap="round"/>
-      <path d="M10 26 C18 26 22 20 22 14 C22 11 19 9.5 16.5 11.5 C14.5 13 15.5 16.5 18.5 16.5" stroke="url(#${gradId})" stroke-width="1.35" stroke-linecap="round"/>
-      <path d="M26 10 C26 18 20 22 14 22" stroke="url(#${gradId})" stroke-width="1.2" stroke-linecap="round" stroke-opacity="0.88"/>
-      <path d="M16 16 L29 29" stroke="url(#${gradId})" stroke-width="0.95" stroke-opacity="0.65" stroke-linecap="round"/>
-      <path class="filigree-star" d="M14 14 L15.6 10.0 L17.2 14 L21.2 15.6 L17.2 17.2 L15.6 21.2 L14 17.2 L10.0 15.6 Z" fill="#e6b03f"/>
-      <circle class="filigree-dot" cx="35" cy="10" r="1.6" fill="#d9a135"/>
-      <circle class="filigree-dot" cx="10" cy="35" r="1.6" fill="#d9a135"/>
-      <circle class="filigree-dot" cx="29" cy="29" r="1.35" fill="#e6b64c"/>
+      <!-- Mask sharp outer corner of inner frame so the vintage stepped notch reads cleanly -->
+      <path d="M0 0 H14 V14 H0 Z" fill="#081529"/>
+      <!-- Stepped vintage corner double-frame brackets -->
+      <path d="M5 78 V13 H13 V5 H78" stroke="url(#${gradId})" stroke-width="1.45" stroke-linecap="square"/>
+      <path d="M10.5 74 V18.5 H18.5 V10.5 H74" stroke="url(#${gradId})" stroke-width="1.0" stroke-opacity="0.88" stroke-linecap="square"/>
+      <!-- Baroque corner scrolling tendrils -->
+      <path d="M15 36 C16 25 22 18 32 16 C39 14.5 44 19 41 23 C38.5 26 33.5 24 34.5 20.5" stroke="url(#${gradId})" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M36 15 C25 16 18 22 16 32 C14.5 39 19 44 23 41 C26 38.5 24 33.5 20.5 34.5" stroke="url(#${gradId})" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M18 18 C25 20 28 24 28 30" stroke="url(#${gradId})" stroke-width="0.95" stroke-opacity="0.82" stroke-linecap="round"/>
+      <path d="M18 18 C20 25 24 28 30 28" stroke="url(#${gradId})" stroke-width="0.95" stroke-opacity="0.82" stroke-linecap="round"/>
+      <path d="M44 13 C50 11 54 14 58 13" stroke="url(#${gradId})" stroke-width="1.0" stroke-linecap="round"/>
+      <path d="M13 44 C11 50 14 54 13 58" stroke="url(#${gradId})" stroke-width="1.0" stroke-linecap="round"/>
+      <!-- Delicate corner sparkle star & dots -->
+      <path class="filigree-star" d="M22.5 22.5 L24.2 18.2 L25.9 22.5 L30.2 24.2 L25.9 25.9 L24.2 30.2 L22.5 25.9 L18.2 24.2 Z" fill="#f6dfa0"/>
+      <path class="filigree-star" d="M13 64 L13.8 61.5 L14.6 64 L16.4 64.8 L14.6 65.6 L13.8 68.1 L13 65.6 L11.2 64.8 Z" fill="#ebd08c"/>
+      <path class="filigree-star" d="M64 13 L64.8 11.2 L65.6 13 L68.1 13.8 L65.6 14.6 L64.8 16.4 L64 14.6 L61.5 13.8 Z" fill="#ebd08c"/>
+      <circle cx="48" cy="14" r="1.25" fill="#e6c880"/>
+      <circle cx="14" cy="48" r="1.25" fill="#e6c880"/>
+      <circle cx="33" cy="33" r="1.15" fill="#f0d590"/>
+    </svg>
+  `;
+}
+
+function createTopOrnamentSvg() {
+  return `
+    <svg viewBox="0 0 220 38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <radialGradient id="topStarGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fff8dc" stop-opacity="0.95"/>
+          <stop offset="45%" stop-color="#f2cd78" stop-opacity="0.45"/>
+          <stop offset="100%" stop-color="#f2cd78" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <!-- Left symmetric calligraphic scroll -->
+      <path d="M94 19 C84 19 80 12 70 12 C60 12 54 22 42 22 C33 22 29 17 33 14 C36 12 39 14.5 37.5 17" stroke="#dfbd76" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M88 21 C78 23 72 26 62 24" stroke="#dfbd76" stroke-width="0.85" stroke-opacity="0.72" stroke-linecap="round"/>
+      <!-- Right symmetric calligraphic scroll -->
+      <path d="M126 19 C136 19 140 12 150 12 C160 12 166 22 178 22 C187 22 191 17 187 14 C184 12 181 14.5 182.5 17" stroke="#dfbd76" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M132 21 C142 23 148 26 158 24" stroke="#dfbd76" stroke-width="0.85" stroke-opacity="0.72" stroke-linecap="round"/>
+      <!-- Radiant central 8-point starburst + stardust specks -->
+      <circle cx="110" cy="19" r="15" fill="url(#topStarGlow)"/>
+      <path class="filigree-star" d="M110 5 L112.1 16.2 L123 19 L112.1 21.8 L110 33 L107.9 21.8 L97 19 L107.9 16.2 Z" fill="#fff4cf"/>
+      <path d="M110 11 L111.2 17.8 L117 19 L111.2 20.2 L110 27 L108.8 20.2 L103 19 L108.8 17.8 Z" transform="rotate(45 110 19)" fill="#f7da8e" fill-opacity="0.85"/>
+      <circle cx="96" cy="11" r="1.2" fill="#f7e2a4"/>
+      <circle cx="125" cy="12" r="1.1" fill="#f7e2a4"/>
+      <circle cx="101" cy="28" r="1.0" fill="#edd088"/>
+      <circle cx="121" cy="27" r="1.15" fill="#edd088"/>
+      <circle cx="52" cy="16" r="1.1" fill="#e5c57e"/>
+      <circle cx="168" cy="16" r="1.1" fill="#e5c57e"/>
+    </svg>
+  `;
+}
+
+function createBottomOrnamentSvg() {
+  return `
+    <svg viewBox="0 0 180 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M77 14 C68 14 64 9 54 9 C44 9 39 17 29 17 C22 17 19 13 22 10.5 C24.5 8.8 27 10.8 25.8 13" stroke="#dfbd76" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M103 14 C112 14 116 9 126 9 C136 9 141 17 151 17 C158 17 161 13 158 10.5 C155.5 8.8 153 10.8 154.2 13" stroke="#dfbd76" stroke-width="1.15" stroke-linecap="round"/>
+      <path class="filigree-star" d="M90 5 L92 12 L99 14 L92 16 L90 23 L88 16 L81 14 L88 12 Z" fill="#f2d68c"/>
+      <circle cx="44" cy="12" r="1.1" fill="#dfbd76"/>
+      <circle cx="136" cy="12" r="1.1" fill="#dfbd76"/>
     </svg>
   `;
 }
@@ -184,6 +236,8 @@ export class PolaroidCardOverlay {
     this.backKickerEl = document.getElementById('card-back-kicker');
     this.backTitleEl = document.getElementById('card-back-title');
     this.backDisplayEl = document.getElementById('card-back-display');
+    this.backTopOrnamentEl = document.getElementById('card-back-top-ornament');
+    this.backBottomOrnamentEl = document.getElementById('card-back-bottom-ornament');
     this.backWishDisplayEl = document.getElementById('card-back-wish-display');
     this.backDividerEl = document.getElementById('card-back-divider');
     this.backSigDisplayEl = document.getElementById('card-back-sig-display');
@@ -208,6 +262,12 @@ export class PolaroidCardOverlay {
     corners.forEach((node, idx) => {
       node.innerHTML = createCornerFiligreeSvg(`goldFiligreeGrad_${idx}`);
     });
+    if (this.backTopOrnamentEl) {
+      this.backTopOrnamentEl.innerHTML = createTopOrnamentSvg();
+    }
+    if (this.backBottomOrnamentEl) {
+      this.backBottomOrnamentEl.innerHTML = createBottomOrnamentSvg();
+    }
   }
 
   _initWinterArtData() {
@@ -426,7 +486,27 @@ export class PolaroidCardOverlay {
         this._wishText && this._wishText.trim().length > 0
           ? this._wishText
           : this._getDefaultWishForActive();
-      this.backWishDisplayEl.textContent = displayWish;
+
+      // Split stanzas on blank lines and place a delicate golden 4-point star (✦) between paragraphs
+      const stanzas = displayWish
+        .split(/\n\s*\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      this.backWishDisplayEl.innerHTML = '';
+      stanzas.forEach((stanza, idx) => {
+        if (idx > 0) {
+          const star = document.createElement('span');
+          star.className = 'card-stanza-star';
+          star.setAttribute('aria-hidden', 'true');
+          star.textContent = '✦';
+          this.backWishDisplayEl.appendChild(star);
+        }
+        const p = document.createElement('p');
+        p.className = 'card-stanza-text';
+        p.textContent = stanza;
+        this.backWishDisplayEl.appendChild(p);
+      });
     }
 
     const displaySig = (this._sigText || '').trim();
@@ -451,13 +531,14 @@ export class PolaroidCardOverlay {
     if (!this.backDisplayEl || !this.backTitleEl || !this.backWishDisplayEl) return;
     if (this.backDisplayEl.clientHeight <= 20 || this.backDisplayEl.clientWidth <= 20) return;
 
-    let lo = 16;
-    let hi = 46;
+    let lo = 15;
+    let hi = 40;
     let best = 20;
 
     for (let i = 0; i < 10; i++) {
       const mid = (lo + hi) * 0.5;
-      const titlePx = mid * 1.15;
+      // Match the noble editorial title-to-body ratio in the reference stationery (~1.36x)
+      const titlePx = mid * 1.36;
       this.backWishDisplayEl.style.fontSize = `${mid.toFixed(1)}px`;
       this.backTitleEl.style.fontSize = `${titlePx.toFixed(1)}px`;
       if (this.backSigDisplayEl && !this.backSigDisplayEl.hidden) {
@@ -467,7 +548,6 @@ export class PolaroidCardOverlay {
       const fitsVertical =
         this.backDisplayEl.scrollHeight <= this.backDisplayEl.clientHeight + 1 &&
         this.backWishDisplayEl.scrollHeight <= this.backWishDisplayEl.clientHeight + 1;
-      // Allow slight cursive swash overhang on MTD Daytonia script
       const fitsHorizontal =
         this.backWishDisplayEl.scrollWidth <= this.backWishDisplayEl.clientWidth + 14 &&
         this.backTitleEl.scrollWidth <= this.backTitleEl.clientWidth + 14;
@@ -480,16 +560,16 @@ export class PolaroidCardOverlay {
       }
     }
 
-    // Apply 95% of max fitting size for clean breathing room inside the gold inner frame
-    const finalWishPx = Math.max(16, best * 0.95);
-    const finalTitlePx = finalWishPx * 1.15;
+    // Apply 94% of max fitting size for refined stationery breathing room inside the double gold border
+    const finalWishPx = Math.max(15, best * 0.94);
+    const finalTitlePx = finalWishPx * 1.36;
     this.backWishDisplayEl.style.fontSize = `${finalWishPx.toFixed(1)}px`;
     this.backTitleEl.style.fontSize = `${finalTitlePx.toFixed(1)}px`;
     if (this.backSigDisplayEl && !this.backSigDisplayEl.hidden) {
       this.backSigDisplayEl.style.fontSize = `${(finalWishPx * 0.96).toFixed(1)}px`;
     }
     if (this.backKickerEl) {
-      this.backKickerEl.style.fontSize = `${clamp(finalWishPx * 0.72, 18, 28).toFixed(1)}px`;
+      this.backKickerEl.style.fontSize = `${clamp(finalWishPx * 0.64, 14, 21).toFixed(1)}px`;
     }
   }
 
@@ -666,7 +746,7 @@ export class PolaroidCardOverlay {
       this.captionEl.textContent = this.activeItem.caption || '';
     }
     if (this.dateEl) {
-      this.dateEl.textContent = `No. ${num} · ${this.activeItem.date || `${num} / 07`}`;
+      this.dateEl.textContent = `✦  No. ${num} · ${this.activeItem.date || `${num} / 07`}  ✦`;
     }
 
     this._loadCardContent(idx);
