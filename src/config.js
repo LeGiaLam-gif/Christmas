@@ -561,3 +561,46 @@ export const SNOW_GIRL_2D_CONFIG = {
   // Tốc độ nhịp gió nhẹ
   swaySpeed: 1.15,
 };
+
+/**
+ * Cấu hình nhạc nền (.mp3 / .m4a / .ogg) phát xuyên suốt trải nghiệm Giáng Sinh.
+ * Mẹo chỉnh nhanh:
+ *   - Chỉnh độ lớn chung: sửa `volume` (0.0 = tắt, 0.35 = dịu ấm vừa phải, 1.0 = tối đa).
+ *   - Chỉnh độ lớn riêng từng cảnh: sửa các hệ số trong `sceneVolumeScale`.
+ *   - Đổi bài hát: chép file .mp3 vào `public/sounds/` rồi cập nhật lại `url`.
+ *   - Phím tắt `M` hoặc bấm nút loa ở góc màn hình để bật/tắt nhạc bất kỳ lúc nào.
+ */
+export const AUDIO_CONFIG = {
+  // Bật/tắt toàn bộ hệ thống nhạc nền (false = tắt hẳn nhạc và ẩn nút loa)
+  enabled: true,
+  // Đường dẫn tới file nhạc nền (tự động mã hóa khoảng trắng & ký tự đặc biệt khi tải)
+  url: '/public/sounds/\u2800 - SSD - W_n ft. 267, Nguyenn & Par SG.mp3',
+  // Âm lượng chính của nhạc nền (0.0 – 1.0; khuyến nghị 0.30 – 0.45 để nghe ấm êm như nhạc nền)
+  volume: 0.35,
+  // Hệ số nhân âm lượng theo từng cảnh (nhân với `volume`, tự giới hạn tối đa 1.0)
+  sceneVolumeScale: {
+    FROST: 0.68,    // Nhẹ dịu như vang qua cửa kính đọng sương
+    TREE: 1.0,      // Âm lượng chuẩn ở màn chính cây thông
+    EXPLODE: 1.0,   // Âm lượng chuẩn ở không gian các tấm thẻ bay
+    PHOTO: 0.82,    // Dịu nhẹ lại chút khi đang mở thiệp đọc lời chúc
+    SNOW: 1.08,     // Rõ và đầy đặn hơn chút ở cảnh tuyết cuối
+  },
+  // Lặp lại vô hạn khi phát hết bài
+  loop: true,
+  // Thời điểm bắt đầu phát trong bài nhạc (giây; 0 = phát từ đầu, VD: 12 = nhảy qua 12 giây đầu)
+  startTime: 0,
+  // Tốc độ phát nhạc (1.0 = chuẩn; 0.95 = chậm dịu nhẹ)
+  playbackRate: 1.0,
+  // Thời gian tăng dần âm lượng mượt mà (fade-in) khi bắt đầu phát (giây)
+  fadeInDuration: 2.8,
+  // Thời gian giảm dần âm lượng mượt mà (fade-out) khi bấm tắt tiếng (giây)
+  fadeOutDuration: 0.75,
+  // Thời gian chuyển mượt âm lượng khi đổi giữa các cảnh (giây)
+  sceneFadeDuration: 1.5,
+  // Tự động phát nhạc ngay ở tương tác đầu tiên (gạt lau sương, click chuột, chạm màn hình hoặc bấm phím)
+  autoStartOnFirstInteraction: true,
+  // Tự tạm dừng nhạc khi chuyển sang tab khác và phát tiếp êm ái khi quay lại
+  pauseWhenTabHidden: true,
+  // Hiện nút bật/tắt loa hình tròn tinh tế ở góc màn hình (cạnh nút Camera)
+  showToggleButton: true,
+};

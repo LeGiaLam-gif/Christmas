@@ -17,6 +17,7 @@ import { StateMachine } from './core/StateMachine.js';
 import { HandTracker } from './systems/HandTracker.js';
 import { GestureClassifier } from './systems/GestureClassifier.js';
 import { InputFallback } from './systems/InputFallback.js';
+import { BackgroundAudio } from './systems/BackgroundAudio.js';
 import { ChristmasTree } from './actors/ChristmasTree.js';
 import { PolaroidGallery } from './actors/PolaroidGallery.js';
 import { SnowGirl2D } from './actors/SnowGirl2D.js';
@@ -88,8 +89,10 @@ class ChristmasExperienceApp {
     this.handCanvasEl = document.getElementById('hand-canvas');
     this.handGestureLabelEl = document.getElementById('hand-gesture-label');
 
+    this.btnAudio = document.getElementById('btn-audio');
     this.btnWebcam = document.getElementById('btn-webcam');
     this.btnSnowBack = document.getElementById('btn-snow-back');
+    this.btnSnowAudio = document.getElementById('btn-snow-audio');
     this.btnSnowWebcam = document.getElementById('btn-snow-webcam');
     this.treeClickHintEl = document.getElementById('tree-click-hint');
     this.continueSnowBtnEl = document.getElementById('btn-continue-snow');
@@ -169,6 +172,11 @@ class ChristmasExperienceApp {
     this.frostController = new FrostController({
       postProcessing: this.postProcessing,
       getReducedMotion: () => this.reducedMotion,
+      onFirstInteraction: () => {
+        if (this.backgroundAudio) {
+          this.backgroundAudio.startFromInteraction();
+        }
+      },
       onComplete: () => this._onFrostComplete(),
     });
   }
@@ -228,6 +236,7 @@ class ChristmasExperienceApp {
         storyParticles: this.snowStoryParticles ? this.snowStoryParticles.getDebugInfo() : null,
         girlParticles: this.snowGirl2D ? this.snowGirl2D.getDebugInfo() : null,
         cardOverlay: this.polaroidCardOverlay ? this.polaroidCardOverlay.getDebugInfo() : null,
+        audio: this.backgroundAudio ? this.backgroundAudio.getDebugInfo() : null,
       }),
       restartFrostForTest: () => {
         if (this.frostController) {
@@ -350,6 +359,10 @@ class ChristmasExperienceApp {
   }
 
   _initSystems() {
+    this.backgroundAudio = new BackgroundAudio({
+      toggleButtons: [this.btnAudio, this.btnSnowAudio],
+      initialState: this.stateMachine.state,
+    });
     this.storyOverlay = new StoryOverlay();
     this.polaroidCardOverlay = new PolaroidCardOverlay({
       onRequestClose: () => {
@@ -404,6 +417,9 @@ class ChristmasExperienceApp {
 
     this.stateMachine.onStateChange((nextState, prevState, options) => {
       this.storyOverlay.onStateChange(nextState);
+      if (this.backgroundAudio) {
+        this.backgroundAudio.setSceneState(nextState);
+      }
 
       if (nextState !== APP_STATES.TREE) {
         this.isTreeHovered = false;
@@ -516,6 +532,16 @@ class ChristmasExperienceApp {
         this.enterSnowScene();
       });
     }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'm' || e.key === 'M') {
+        if (this.backgroundAudio) {
+          this.backgroundAudio.toggle();
+        }
+      }
+    });
   }
 
   _updateWebcamButton(status, label) {
@@ -772,6 +798,11 @@ class ChristmasExperienceApp {
     // 5c. Interactive 3D Polaroid Greeting Card Overlay (live winter bokeh art, 3D tilt, shooting stars & golden dust)
     if (this.polaroidCardOverlay) {
       this.polaroidCardOverlay.update(dt);
+    }
+
+    // 5d. Background Ambient Music smooth volume fade & per-scene ducking
+    if (this.backgroundAudio) {
+      this.backgroundAudio.update();
     }
 
     // 6. Selective Bloom (star & spiral ribbon only, strength 0.6, radius 0.5) + ACES Filmic (+ optional FrostPostPass)

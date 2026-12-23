@@ -24,10 +24,24 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
 };
 
 const server = http.createServer((req, res) => {
-  const urlPath = (req.url || '/').split('?')[0];
+  const rawUrlPath = (req.url || '/').split('?')[0];
+  let urlPath = rawUrlPath;
+  try {
+    urlPath = decodeURIComponent(rawUrlPath);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad Request');
+    return;
+  }
 
   // Lightweight optional-asset manifest so missing optional files (/public/silhouette.png)
   // degrade cleanly without emitting red 404 errors in the browser console
@@ -52,9 +66,50 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  const stat = fs.statSync(filePath);
+  const totalSize = stat.size;
   const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  const rangeHeader = req.headers.range;
+
+  if (rangeHeader && totalSize > 0) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+    if (match) {
+      let start = match[1] ? Number.parseInt(match[1], 10) : 0;
+      let end = match[2] ? Number.parseInt(match[2], 10) : totalSize - 1;
+      if (!match[1] && match[2]) {
+        // Suffix byte-range request: last N bytes
+        const suffix = Number.parseInt(match[2], 10);
+        start = Math.max(0, totalSize - suffix);
+        end = totalSize - 1;
+      }
+      if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= totalSize) {
+        res.writeHead(416, { 'Content-Range': `bytes */${totalSize}` });
+        res.end();
+        return;
+      }
+      end = Math.min(end, totalSize - 1);
+      const chunkSize = end - start + 1;
+      res.writeHead(206, {
+        'Content-Type': contentType,
+        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': chunkSize,
+        'Cache-Control': 'no-cache',
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
+    }
+  }
+
   res.writeHead(200, {
-    'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+    'Content-Type': contentType,
+    'Content-Length': totalSize,
+    'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-cache',
   });
   if (req.method === 'HEAD') {

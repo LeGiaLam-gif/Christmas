@@ -522,6 +522,27 @@ body {
   color: #ff9c9c;
 }
 
+.icon-circle-btn[hidden] {
+  display: none !important;
+}
+
+.audio-toggle-btn .icon-sound-on,
+.audio-toggle-btn .icon-sound-off {
+  display: block;
+}
+
+.audio-toggle-btn.is-muted .icon-sound-on {
+  display: none;
+}
+
+.audio-toggle-btn:not(.is-muted) .icon-sound-off {
+  display: none;
+}
+
+.audio-toggle-btn.is-muted {
+  opacity: 0.78;
+}
+
 /* Narrow viewports (e.g. 390x844, 360x640): keep camera button >=20px from edges and stack hint above */
 @media (max-width: 680px) {
   .hud-subtitle {
