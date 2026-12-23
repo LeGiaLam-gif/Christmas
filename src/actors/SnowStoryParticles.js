@@ -244,9 +244,10 @@ export class SnowStoryParticles {
     ctx.lineCap = 'round';
 
     if (!isPortrait) {
-      // DESKTOP LAYOUT: Matches the exact commanding vertical left-column typography of the reference image
-      // (x ~ 4%..27.5%, y ~ 6.2%..91.5%) while staying clear of the girl and bottom-left ↺/camera buttons
-      const leftX = cw * 0.041;
+      // DESKTOP LAYOUT: Balanced left margin from SNOW_TIMELINE.textLeftPct (default 10.5%)
+      // bringing the calligraphy gracefully closer to the girl while balancing left/right frame margins
+      const leftPct = typeof SNOW_TIMELINE.textLeftPct === 'number' ? SNOW_TIMELINE.textLeftPct : 0.105;
+      const leftX = cw * leftPct;
       const topY = ch * 0.060;
       const poemFontPx = Math.min(ch * 0.0565, cw * 0.0365);
       const lineStep = poemFontPx * 1.185;
