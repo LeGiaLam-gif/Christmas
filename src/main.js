@@ -226,6 +226,7 @@ class ChristmasExperienceApp {
               burstShardCount: 0,
             },
         storyParticles: this.snowStoryParticles ? this.snowStoryParticles.getDebugInfo() : null,
+        girlParticles: this.snowGirl2D ? this.snowGirl2D.getDebugInfo() : null,
         cardOverlay: this.polaroidCardOverlay ? this.polaroidCardOverlay.getDebugInfo() : null,
       }),
       restartFrostForTest: () => {
@@ -751,8 +752,7 @@ class ChristmasExperienceApp {
     );
     this.snowGirl2D.update(
       this.elapsedTime,
-      this.stateMachine.girlConverge,
-      this.stateMachine.girlOpacity,
+      this.stateMachine,
       this.reducedMotion
     );
     this.snowStoryParticles.update(

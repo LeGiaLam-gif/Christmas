@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SNOW_GIRL_2D_CONFIG } from '../config.js';
+import { APP_STATES, SNOW_GIRL_2D_CONFIG, SNOW_TIMELINE } from '../config.js';
 import { getWideSnowHeight } from '../layers/SnowSystem.js';
 
 const FIGURE_VERTEX_SHADER = /* glsl */ `
@@ -20,43 +20,65 @@ const FIGURE_VERTEX_SHADER = /* glsl */ `
   uniform float uReducedMotion;
   uniform float uTwinkleStrength;
   uniform float uMaxPointSize;
+  uniform float uIsCoreLayer;
 
   varying vec3 vColor;
   varying float vAlpha;
 
   void main() {
-    float localT = clamp((uConverge * 1.22) - aRandom * 0.22, 0.0, 1.0);
-    float eased = localT * localT * (3.0 - 2.0 * localT);
+    // Match SnowStoryParticles' exact 5.0s cascade & smooth cubic ease-in-out timing
+    float delay = aRandom * 0.24;
+    float rawT = clamp((uConverge - delay) / max(0.05, 1.0 - delay), 0.0, 1.0);
+    float eased = rawT < 0.5
+      ? 4.0 * rawT * rawT * rawT
+      : 1.0 - pow(-2.0 * rawT + 2.0, 3.0) * 0.5;
 
-    vec3 pos = mix(aStartPos, aTargetPos, eased);
+    float motion = 1.0 - uReducedMotion;
+    if (uReducedMotion > 0.5) {
+      eased = 1.0;
+    }
 
-    // Gentle spiral convergence when entering SNOW from EXPLODE
-    float swirl = (1.0 - eased) * 1.35 * (0.35 + aRandom);
+    vec3 startP = aStartPos;
+    float disperseAmt = (1.0 - eased) * motion;
+    if (disperseAmt > 0.001) {
+      startP.x += sin(uTime * 0.85 + aRandom * 16.0 + startP.y * 2.2) * 0.22 * disperseAmt;
+      startP.y += cos(uTime * 0.72 + aRandom * 13.0) * 0.14 * disperseAmt;
+    }
+
+    vec3 pos = mix(startP, aTargetPos, eased);
+
+    // Graceful spiral swirl matching the calligraphy's airy 5-second gather
+    float swirl = (1.0 - eased) * 1.45 * (0.35 + aRandom) * motion;
     float cs = cos(swirl);
     float sn = sin(swirl);
     pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;
 
     // Flowing breeze ONLY on left-trailing ribbons & billowing back áo dài panel (feet locked at y = 0!)
-    float motion = 1.0 - uReducedMotion;
     float wave = sin(uTime * uSwaySpeed - pos.x * 4.5 - pos.y * 2.8 + aRandom * 1.8);
     float secondary = cos(uTime * (uSwaySpeed * 0.74) + pos.y * 3.6 + aRandom * 2.6);
     float sway = aSwayWeight * eased * uSwayAmp * motion;
     pos.x -= (0.25 + 0.75 * wave) * sway;
     pos.y += secondary * sway * 0.36;
 
-    // Micro stardust drift when unconverged
-    float drift = (1.0 - eased) * 0.06 * motion;
-    pos.x += sin(uTime * 1.2 + aRandom * 16.0) * drift;
-    pos.y += cos(uTime * 1.0 + aRandom * 13.0) * drift;
-
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
     float twinkle = 1.0 - uTwinkleStrength * 0.5 + uTwinkleStrength * (0.5 + 0.5 * sin(uTime * 2.6 + aRandom * 34.0));
-    vColor = aColor * twinkle;
-    vAlpha = uOpacity * aAlphaWeight * (0.18 + 0.82 * eased);
+    // Warm up from cool winter snow/mist tint into radiant golden áo dài tones in sync with the calligraphy
+    vec3 snowMistCol = vec3(0.72, 0.86, 1.0);
+    vec3 col = uIsCoreLayer > 0.5
+      ? aColor
+      : mix(snowMistCol, aColor, smoothstep(0.18, 0.90, eased));
+    vColor = col * (uReducedMotion > 0.5 ? 1.0 : twinkle);
 
-    gl_PointSize = clamp(aSize * uPixelRatio * (13.6 / max(-mvPosition.z, 2.0)), 0.95, uMaxPointSize);
+    // Keep dark midnight core invisible while dispersed, fading cleanly in once the silhouette coalesces
+    float layerFade = uIsCoreLayer > 0.5
+      ? smoothstep(0.45, 0.96, eased)
+      : (0.14 + 0.86 * smoothstep(0.0, 0.95, eased));
+    vAlpha = uOpacity * aAlphaWeight * layerFade;
+
+    float sizeScale = uIsCoreLayer > 0.5 ? 1.0 : mix(1.45, 1.0, smoothstep(0.12, 0.95, eased));
+    gl_PointSize = clamp(aSize * sizeScale * uPixelRatio * (13.6 / max(-mvPosition.z, 2.0)), 0.95, uMaxPointSize);
   }
 `;
 
@@ -269,6 +291,9 @@ export class SnowGirl2D {
     this._aspect = 0.85;
     this._baseHeight = SNOW_GIRL_2D_CONFIG.landscape?.height ?? 3.18;
     this._footCenterShiftX = 0.10; // normalized offset placing shoes cleanly over ground anchor
+    this._wasInSnow = false;
+    this._gatherElapsed = 0;
+    this._lastUpdateMs = 0;
 
     // Sub-group holding the figure's vertical particle layers (scaled uniformly by _baseHeight)
     this.figureGroup = new THREE.Group();
@@ -295,6 +320,7 @@ export class SnowGirl2D {
         uTwinkleStrength: { value: 0.04 },
         uMaxPointSize: { value: 4.8 },
         uSoftness: { value: 0.02 },
+        uIsCoreLayer: { value: 1.0 },
       },
       transparent: true,
       depthWrite: false,
@@ -316,6 +342,7 @@ export class SnowGirl2D {
         uTwinkleStrength: { value: 0.20 },
         uMaxPointSize: { value: 2.05 },
         uSoftness: { value: 0.12 },
+        uIsCoreLayer: { value: 0.0 },
       },
       transparent: true,
       depthWrite: false,
@@ -337,6 +364,7 @@ export class SnowGirl2D {
         uTwinkleStrength: { value: 0.55 },
         uMaxPointSize: { value: 2.55 },
         uSoftness: { value: 0.06 },
+        uIsCoreLayer: { value: 0.0 },
       },
       transparent: true,
       depthWrite: false,
@@ -712,10 +740,10 @@ export class SnowGirl2D {
         positions[i3 + 2] = p.tz;
 
         const ang = Math.random() * Math.PI * 2;
-        const spreadR = 0.55 + Math.random() * 1.25;
+        const spreadR = 0.95 + Math.random() * 2.15;
         startPositions[i3] = p.tx + Math.cos(ang) * spreadR;
-        startPositions[i3 + 1] = p.ty + (Math.random() - 0.3) * 1.05;
-        startPositions[i3 + 2] = (Math.random() - 0.5) * 1.5;
+        startPositions[i3 + 1] = p.ty + (Math.random() - 0.25) * 1.85;
+        startPositions[i3 + 2] = (Math.random() - 0.5) * 2.2;
 
         targetPositions[i3] = p.tx;
         targetPositions[i3 + 1] = p.ty;
@@ -892,21 +920,55 @@ export class SnowGirl2D {
   }
 
   /**
-   * Updates visibility, convergence swirl, living starlight twinkle, gentle left-ribbon wind sway,
-   * and ground contact shadow/stardust fade-in during SNOW.
+   * Synchronizes the 2D girl's particle gathering directly with `SNOW_TIMELINE.girlGatherDuration`
+   * (default 5.0s, matching `textGatherDuration`) so the girl and calligraphy coalesce in unison.
    */
-  update(elapsedTime, converge = 1.0, opacity = 0.0, reducedMotion = false) {
+  update(elapsedTime, stateMachine, reducedMotion = false) {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const realDt =
+      this._lastUpdateMs > 0
+        ? Math.min(0.25, Math.max(0, (nowMs - this._lastUpdateMs) / 1000))
+        : 0;
+    this._lastUpdateMs = nowMs;
+
     if (!SNOW_GIRL_2D_CONFIG.enabled || !this.mainPoints) {
       this.group.visible = false;
       return;
     }
 
+    const inSnow = stateMachine.state === APP_STATES.SNOW;
+    const blend = Math.max(0, Math.min(1, stateMachine.landscapeBlend));
+
+    if (inSnow) {
+      if (!this._wasInSnow) {
+        this._gatherElapsed = 0;
+      } else {
+        this._gatherElapsed += realDt;
+      }
+    } else if (blend < 0.02) {
+      this._gatherElapsed = 0;
+    }
+    this._wasInSnow = inSnow;
+
     const maxOp = typeof SNOW_GIRL_2D_CONFIG.opacity === 'number' ? SNOW_GIRL_2D_CONFIG.opacity : 1.0;
-    const finalOpacity = Math.max(0, Math.min(1, opacity)) * maxOp;
+    const masterFade = inSnow
+      ? Math.min(1.0, this._gatherElapsed / 0.55)
+      : Math.max(0, Math.min(1, stateMachine.girlOpacity));
+    const finalOpacity = masterFade * maxOp;
+
     this.group.visible = finalOpacity > 0.005;
     if (!this.group.visible) return;
 
-    const conv = Math.max(0, Math.min(1, converge));
+    const duration = Math.max(
+      0.25,
+      Number(SNOW_TIMELINE.girlGatherDuration ?? SNOW_TIMELINE.textGatherDuration) || 5.0
+    );
+    const conv = reducedMotion
+      ? 1.0
+      : inSnow
+        ? Math.max(0, Math.min(1, this._gatherElapsed / duration))
+        : 1.0;
+
     const swayAmp = SNOW_GIRL_2D_CONFIG.swayAmplitude ?? 0.022;
     const swaySpeed = SNOW_GIRL_2D_CONFIG.swaySpeed ?? 1.15;
     const red = reducedMotion ? 1.0 : 0.0;
@@ -920,13 +982,22 @@ export class SnowGirl2D {
       mat.uniforms.uReducedMotion.value = red;
     }
 
-    // Ground contact shadow & stardust pool fade in smoothly as her feet land on the snow
-    const groundFade = finalOpacity * Math.pow(conv, 1.4);
+    // Ground contact shadow & stardust pool fade in gently as her shoes materialize on the snow
+    const groundFade = finalOpacity * Math.pow(Math.max(0, (conv - 0.35) / 0.65), 1.5);
     if (this._shadowMat) {
       this._shadowMat.opacity = groundFade * 0.92;
     }
     this.groundDustMaterial.uniforms.uTime.value = elapsedTime;
     this.groundDustMaterial.uniforms.uOpacity.value = groundFade;
     this.groundDustMaterial.uniforms.uReducedMotion.value = red;
+  }
+
+  getDebugInfo() {
+    return {
+      visible: this.group.visible,
+      particleCount: this.particleCount,
+      gatherElapsed: Number(this._gatherElapsed.toFixed(2)),
+      gather: Number(this.mainMaterial.uniforms.uConverge.value.toFixed(3)),
+    };
   }
 }

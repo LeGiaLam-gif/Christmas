@@ -455,6 +455,8 @@ export const SNOW_TIMELINE = {
   treeOffsetZInSnow: 0.52,
   // Thời gian các hạt tuyết & khí phân tán khắp màn hình tụ dần thành dòng chữ ở trang 4 (giây; mặc định 5.0s)
   textGatherDuration: 5.0,
+  // Thời gian các hạt nhân vật cô gái 2D tụ dần lại ở trang 4 (giây; đặt bằng textGatherDuration = 5.0 để đồng bộ tuyệt đối với chữ)
+  girlGatherDuration: 5.0,
   // Tổng số hạt cấu thành chữ viết bằng hạt, chữ ký và nét uốn bụi sao ở trang 4
   textParticleCount: 100000,
   // Độ trễ hiện nút điều khiển góc dưới trái (giây)
