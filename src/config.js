@@ -434,10 +434,16 @@ export const HAND_CONFIG = {
 };
 
 export const SNOW_TIMELINE = {
-  // Tỉ lệ thu nhỏ nhẹ của cụm đảo + cây ở cảnh SNOW trên màn ngang
-  treeScaleInSnow: 0.84,
-  // Độ lệch tâm sang phải ở màn ngang: 0.50 + 0.22 = 72% chiều ngang màn hình
-  treeViewportShiftRatio: 0.22,
+  // Tỉ lệ kích thước cây thông ở cảnh SNOW trên máy tính (tăng lên 1.06 để ngôi sao đỉnh nằm đúng tầm mắt ngước nhìn ~47° của cô gái)
+  treeScaleInSnow: 1.06,
+  // Tỉ lệ kích thước cây thông ở cảnh SNOW trên điện thoại (màn dọc)
+  treeScaleInSnowPortrait: 0.76,
+  // Độ lệch tâm sang phải ở màn ngang: 0.50 + 0.145 = 64.5% chiều ngang (đủ gần cô gái để ánh nhìn chạm thẳng ngôi sao & tán trên)
+  treeViewportShiftRatio: 0.145,
+  // Độ lệch tâm sang phải ở màn dọc (điện thoại)
+  treeViewportShiftRatioPortrait: 0.155,
+  // Tịnh tiến cây thông tiến nhẹ về phía trước theo trục Z trong cảnh SNOW để cùng mặt phẳng tuyết với cô gái
+  treeOffsetZInSnow: 0.52,
   // Độ trễ hiện lời nhắn góc trên trái (giây)
   messageDelaySeconds: 2.0,
 };
@@ -525,10 +531,10 @@ export const SNOW_GIRL_2D_CONFIG = {
   particleCount: 110000,
   // Số lượng hạt bụi tuyết-vàng phát sáng tại điểm tiếp đất ngay dưới chân nhân vật
   groundDustCount: 5500,
-  // Vị trí & chiều cao trên máy tính (ngang) — đứng gần bên trái cây thông, ngước nhìn lên cây thông
-  landscape: { x: -1.45, yOffset: -0.02, z: 1.15, height: 3.18 },
+  // Vị trí & chiều cao trên máy tính (ngang) — đứng trên cùng mặt phẳng tuyết, ánh nhìn ~47° khớp thẳng lên ngôi sao & đỉnh cây thông
+  landscape: { x: -1.85, yOffset: -0.02, z: 1.05, height: 2.92 },
   // Vị trí & chiều cao trên điện thoại (dọc)
-  portrait: { x: -1.22, yOffset: -0.02, z: 1.15, height: 2.15 },
+  portrait: { x: -1.52, yOffset: -0.02, z: 1.05, height: 1.86 },
   // Lật ngang nhân vật (false = quay mặt hướng sang phải nhìn cây thông)
   flipX: false,
   // Độ sáng/rõ tổng thể (0.0 – 1.2)

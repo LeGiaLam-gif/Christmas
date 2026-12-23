@@ -44,7 +44,8 @@ export class StateMachine {
     this.snowBlend = 0;        // 0 = non-SNOW, 1 = SNOW overall
     this.photoBlend = 0;       // 0 = non-PHOTO, 1 = PHOTO
     this.treeOffsetX = 0;      // 0 -> right side in SNOW
-    this.treeScale = 1.0;      // 1.0 -> 0.84 in SNOW
+    this.treeOffsetZ = 0;      // 0 -> slight forward Z in SNOW to stand on the same snow plane as the girl
+    this.treeScale = 1.0;      // 1.0 -> SNOW_TIMELINE.treeScaleInSnow in SNOW
 
     // Staged 3.0s SNOW choreography channels
     this.photoSnowOpacity = 1.0; // 1 -> 0 over 0.0-0.6s into SNOW
@@ -58,8 +59,9 @@ export class StateMachine {
     // Story unlock counter: increments every time a Polaroid photo is opened (mouse, touch, pinch, or key 3)
     this.viewedCount = 0;
 
-    // Dynamic right shift (~72% viewport width on landscape) & responsive scale in SNOW
-    this.snowShiftWorldX = 3.8;
+    // Dynamic right shift & foreground Z alignment in SNOW
+    this.snowShiftWorldX = 2.8;
+    this.snowShiftWorldZ = SNOW_TIMELINE.treeOffsetZInSnow ?? 0.52;
     this.snowTreeScale = SNOW_TIMELINE.treeScaleInSnow;
 
     // Active transition tween state
@@ -108,6 +110,7 @@ export class StateMachine {
       snowBlend: this.snowBlend ?? 0,
       photoBlend: this.photoBlend ?? 0,
       treeOffsetX: this.treeOffsetX ?? 0,
+      treeOffsetZ: this.treeOffsetZ ?? 0,
       treeScale: this.treeScale ?? 1.0,
       photoSnowOpacity: this.photoSnowOpacity ?? 1.0,
       islandDissolve: this.islandDissolve ?? 0.0,
@@ -129,6 +132,7 @@ export class StateMachine {
       snowBlend: isSnow ? 1.0 : 0.0,
       photoBlend: isPhoto ? 1.0 : 0.0,
       treeOffsetX: isSnow ? this.snowShiftWorldX : 0.0,
+      treeOffsetZ: isSnow ? this.snowShiftWorldZ : 0.0,
       treeScale: isSnow ? this.snowTreeScale : 1.0,
       photoSnowOpacity: isSnow ? 0.0 : 1.0,
       islandDissolve: isSnow ? 1.0 : 0.0,
@@ -164,15 +168,23 @@ export class StateMachine {
     const visibleWidth = visibleHeight * camera.aspect;
     const isPortrait = camera.aspect < 0.9;
 
-    const shiftRatio = isPortrait ? 0.17 : SNOW_TIMELINE.treeViewportShiftRatio;
+    const shiftRatio = isPortrait
+      ? (SNOW_TIMELINE.treeViewportShiftRatioPortrait ?? 0.135)
+      : SNOW_TIMELINE.treeViewportShiftRatio;
     this.snowShiftWorldX = Math.max(
-      1.35,
+      1.1,
       Math.min(5.2, visibleWidth * shiftRatio)
     );
-    this.snowTreeScale = isPortrait ? 0.66 : SNOW_TIMELINE.treeScaleInSnow;
+    this.snowShiftWorldZ = isPortrait
+      ? (SNOW_TIMELINE.treeOffsetZInSnow ?? 0.52) * 0.75
+      : (SNOW_TIMELINE.treeOffsetZInSnow ?? 0.52);
+    this.snowTreeScale = isPortrait
+      ? (SNOW_TIMELINE.treeScaleInSnowPortrait ?? 0.78)
+      : SNOW_TIMELINE.treeScaleInSnow;
 
     if (this.state === APP_STATES.SNOW) {
       this._to.treeOffsetX = this.snowShiftWorldX;
+      this._to.treeOffsetZ = this.snowShiftWorldZ;
       this._to.treeScale = this.snowTreeScale;
     }
   }
@@ -289,6 +301,7 @@ export class StateMachine {
         const s2 = stageEase(sec, 0.5, 1.8);
         this.progress = lerp(this._from.progress, 0.0, s2);
         this.treeOffsetX = lerp(this._from.treeOffsetX, this._to.treeOffsetX, s2);
+        this.treeOffsetZ = lerp(this._from.treeOffsetZ, this._to.treeOffsetZ, s2);
         this.treeScale = lerp(this._from.treeScale, this._to.treeScale, s2);
         this.girlOpacity = lerp(this._from.girlOpacity, 1.0, stageEase(sec, 0.5, 1.15));
         this.girlConverge = lerp(this._from.girlConverge, 1.0, s2);
@@ -311,6 +324,7 @@ export class StateMachine {
         this.snowBlend = lerp(this._from.snowBlend, this._to.snowBlend, e);
         this.photoBlend = lerp(this._from.photoBlend, this._to.photoBlend, e);
         this.treeOffsetX = lerp(this._from.treeOffsetX, this._to.treeOffsetX, e);
+        this.treeOffsetZ = lerp(this._from.treeOffsetZ, this._to.treeOffsetZ, e);
         this.treeScale = lerp(this._from.treeScale, this._to.treeScale, e);
         this.photoSnowOpacity = lerp(this._from.photoSnowOpacity, this._to.photoSnowOpacity, e);
         this.islandDissolve = lerp(this._from.islandDissolve, this._to.islandDissolve, e);
@@ -327,6 +341,7 @@ export class StateMachine {
       this.snowBlend = this._to.snowBlend;
       this.photoBlend = this._to.photoBlend;
       this.treeOffsetX = this._to.treeOffsetX;
+      this.treeOffsetZ = this._to.treeOffsetZ;
       this.treeScale = this._to.treeScale;
       this.photoSnowOpacity = this._to.photoSnowOpacity;
       this.islandDissolve = this._to.islandDissolve;

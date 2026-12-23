@@ -662,11 +662,15 @@ class ChristmasExperienceApp {
       this.stateMachine.treeOffsetX
     );
     this.islandGroup.position.x = this.stateMachine.treeOffsetX;
+    this.islandGroup.position.z = this.stateMachine.treeOffsetZ || 0;
     this.islandGroup.scale.setScalar(this.stateMachine.treeScale);
 
     // Ground the reformed full Christmas tree solidly into the wide snow plain in SNOW (zero floating gap);
     // in TREE, gently float islandGroup on a calm 6s sine cycle (disabled under reduced-motion or SNOW)
-    const wideGroundY = getWideSnowHeight(this.stateMachine.treeOffsetX, 0);
+    const wideGroundY = getWideSnowHeight(
+      this.stateMachine.treeOffsetX,
+      this.stateMachine.treeOffsetZ || 0
+    );
     const trunkWorldBottomOffset = TREE_CONFIG.trunkBottomY * this.stateMachine.treeScale;
     const snowGroundAnchorY =
       (wideGroundY - trunkWorldBottomOffset - 0.10) * this.stateMachine.landscapeBlend;
