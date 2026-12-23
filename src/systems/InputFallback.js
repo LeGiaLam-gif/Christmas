@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { APP_STATES, treeView } from '../config.js';
+import { APP_STATES, MOBILE_GESTURE_CONFIG, treeView } from '../config.js';
 
 /**
  * Mouse, Touch & Keyboard controls (works 100% independently of webcam):
@@ -47,14 +47,18 @@ export class InputFallback {
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
 
-    // Active pointer tracking supports both 1-finger drag and 2-finger pinch zoom
+    // Active pointer tracking supports both 1-finger drag/flick and 2-finger pinch zoom/expand
     this._activePointers = new Map();
     this._lastPinchDist = 0;
+    this._hadMultiTouch = false;
+    this._pinchTriggeredExplode = false;
+    this._swipeSamples = [];
 
     this.isDragging = false;
     this.dragMoved = false;
     this.dragStartX = 0;
     this.dragStartY = 0;
+    this.dragStartTimeMs = 0;
     this.lastX = 0;
     this.lastY = 0;
     this.isTreeHovered = false;
@@ -212,17 +216,24 @@ export class InputFallback {
     this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (this._activePointers.size === 1) {
+      const nowMs = performance.now();
       this.isDragging = true;
       this.dragMoved = false;
+      this._hadMultiTouch = false;
+      this._pinchTriggeredExplode = false;
       this.dragStartX = e.clientX;
       this.dragStartY = e.clientY;
+      this.dragStartTimeMs = nowMs;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      this._swipeSamples = [{ x: e.clientX, y: e.clientY, t: nowMs }];
       if (this.stateMachine.state !== APP_STATES.SNOW && this.stateMachine.state !== APP_STATES.PHOTO) {
         this.stateMachine.isUserRotating = true;
       }
     } else if (this._activePointers.size === 2) {
-      // Entering 2-finger pinch zoom: suppress click actions & pause drag spin
+      // Entering 2-finger pinch zoom: suppress click/flick actions & pause drag spin
+      this._hadMultiTouch = true;
+      this._pinchTriggeredExplode = false;
       this.dragMoved = true;
       this.isDragging = false;
       this.stateMachine.isUserRotating = false;
@@ -285,22 +296,52 @@ export class InputFallback {
     this._setTreeHovered(false);
     this._activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    // Two-finger pinch-to-zoom on touchscreens in UI 1 (TREE)
+    // Two-finger pinch-to-zoom on touchscreens in UI 1 (TREE):
+    // Expanding the tree past maxZoom * pinchOvershootRatio bursts it open into EXPLODE (UI 2)
     if (this._activePointers.size >= 2) {
       const dist = this._getPinchDistance();
       if (
         this.stateMachine.state === APP_STATES.TREE &&
         this.sceneManager &&
         this._lastPinchDist > 8 &&
-        dist > 8
+        dist > 8 &&
+        !this._pinchTriggeredExplode
       ) {
-        this.sceneManager.multiplyTreeZoom(dist / this._lastPinchDist);
+        const isTouchPinch = e.pointerType === 'touch' || this._isTouchDevice();
+        const allowOvershoot = Boolean(
+          isTouchPinch && MOBILE_GESTURE_CONFIG.pinchExpandToExplode !== false
+        );
+        const res = this.sceneManager.multiplyTreeZoom(dist / this._lastPinchDist, {
+          allowElasticOvershoot: allowOvershoot,
+        });
+        if (allowOvershoot && res && res.reachedExplodeThreshold) {
+          this._pinchTriggeredExplode = true;
+          this._activePointers.clear();
+          this.isDragging = false;
+          this.stateMachine.isUserRotating = false;
+          this._lastPinchDist = 0;
+          this.sceneManager.releaseTreeZoomOvershoot();
+          if (this.onUnwrapTree) {
+            this.onUnwrapTree();
+          } else {
+            this.stateMachine.setState(APP_STATES.EXPLODE, {
+              reducedMotion: Boolean(this.getReducedMotion()),
+            });
+          }
+          return;
+        }
       }
       this._lastPinchDist = dist;
       return;
     }
 
     if (!this.isDragging) return;
+
+    const nowMs = performance.now();
+    this._swipeSamples.push({ x: e.clientX, y: e.clientY, t: nowMs });
+    while (this._swipeSamples.length > 2 && nowMs - this._swipeSamples[0].t > 130) {
+      this._swipeSamples.shift();
+    }
 
     const dx = e.clientX - this.lastX;
     const dy = e.clientY - this.lastY;
@@ -332,6 +373,10 @@ export class InputFallback {
     if (!this._activePointers.has(e.pointerId)) return;
     this._activePointers.delete(e.pointerId);
 
+    if (this._activePointers.size < 2 && this.sceneManager) {
+      this.sceneManager.releaseTreeZoomOvershoot();
+    }
+
     if (this._activePointers.size === 1) {
       const remaining = this._activePointers.values().next().value;
       this.lastX = remaining.x;
@@ -348,10 +393,56 @@ export class InputFallback {
     this.stateMachine.isUserRotating = false;
     this._lastPinchDist = 0;
 
-    // Strict FROST/transition lock & drag guard (> 6px drag is never treated as a click/tap)
-    if (!wasDragging || moved || this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
+    if (this.stateMachine.isFrostLocked || this.stateMachine.isTransitioning) return;
 
     const reducedMotion = Boolean(this.getReducedMotion());
+
+    // Mobile touch gesture in EXPLODE (UI 3) after viewing >= 1 card:
+    // Slow drag keeps rotating the 3D ring of cards; a deliberate fast flick right enters SNOW (UI 4).
+    const isTouchPointer = e.pointerType === 'touch' || this._isTouchDevice();
+    if (
+      wasDragging &&
+      moved &&
+      !this._hadMultiTouch &&
+      isTouchPointer &&
+      MOBILE_GESTURE_CONFIG.swipeRightToSnow !== false &&
+      this.stateMachine.canContinueToSnow
+    ) {
+      const nowMs = performance.now();
+      const totalDx = e.clientX - this.dragStartX;
+      const totalDy = e.clientY - this.dragStartY;
+      const totalDurationMs = Math.max(1, nowMs - this.dragStartTimeMs);
+      const avgVx = totalDx / totalDurationMs;
+
+      let recentVx = avgVx;
+      if (this._swipeSamples && this._swipeSamples.length >= 1) {
+        const anchor = this._swipeSamples[0];
+        const dtRecent = Math.max(8, nowMs - anchor.t);
+        recentVx = (e.clientX - anchor.x) / dtRecent;
+      }
+
+      const minDist = MOBILE_GESTURE_CONFIG.swipeRightMinDistancePx ?? 54;
+      const minVel = MOBILE_GESTURE_CONFIG.swipeRightMinVelocityPxPerMs ?? 0.25;
+      const maxDur = MOBILE_GESTURE_CONFIG.swipeRightMaxDurationMs ?? 580;
+      const maxVertRatio = MOBILE_GESTURE_CONFIG.swipeRightMaxVerticalRatio ?? 0.65;
+
+      const isRightward = totalDx >= minDist && recentVx > 0.16;
+      const isHorizontal = Math.abs(totalDy) <= totalDx * maxVertRatio;
+      const isFastFlick = totalDurationMs <= maxDur && Math.max(avgVx, recentVx) >= minVel;
+
+      if (isRightward && isHorizontal && isFastFlick) {
+        this._setPointerCursor(false);
+        if (this.onEnterSnow) {
+          this.onEnterSnow();
+        } else {
+          this.stateMachine.setState(APP_STATES.SNOW, { reducedMotion });
+        }
+        return;
+      }
+    }
+
+    // Strict drag guard (> 6px drag is never treated as a click/tap)
+    if (!wasDragging || moved) return;
 
     // PHOTO state: clicking/tapping ANYWHERE closes the zoomed photo back to EXPLODE
     // and strictly NEVER activates the island underneath!

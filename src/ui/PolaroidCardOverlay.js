@@ -227,6 +227,7 @@ export class PolaroidCardOverlay {
     this.artCanvas = document.getElementById('card-art-canvas');
     this.artCtx = this.artCanvas ? this.artCanvas.getContext('2d') : null;
     this.customPhotoImg = document.getElementById('card-custom-photo');
+    this.polaroidFooterEl = this.overlayEl ? this.overlayEl.querySelector('.card-polaroid-footer') : null;
     this.captionEl = document.getElementById('card-caption-title');
     this.dateEl = document.getElementById('card-caption-date');
 
@@ -344,11 +345,17 @@ export class PolaroidCardOverlay {
   }
 
   _bindEvents() {
+    this._touchPressActive = false;
+    this._onPointerDown = this._handlePointerDown.bind(this);
     this._onPointerMove = this._handlePointerMove.bind(this);
+    this._onPointerUp = this._handlePointerUp.bind(this);
     this._onResize = this._resizeCanvases.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
 
-    window.addEventListener('pointermove', this._onPointerMove);
+    window.addEventListener('pointerdown', this._onPointerDown, { passive: true });
+    window.addEventListener('pointermove', this._onPointerMove, { passive: true });
+    window.addEventListener('pointerup', this._onPointerUp, { passive: true });
+    window.addEventListener('pointercancel', this._onPointerUp, { passive: true });
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown, { capture: true });
 
@@ -453,8 +460,30 @@ export class PolaroidCardOverlay {
     }
   }
 
+  _handlePointerDown(e) {
+    if (!this.isOpen || this.getReducedMotion() || this.isSecretModalOpen) return;
+    if (e.pointerType === 'touch') {
+      this._touchPressActive = true;
+    }
+  }
+
+  _handlePointerUp(e) {
+    if (e.pointerType === 'touch') {
+      this._touchPressActive = false;
+      this._targetTiltX = 0;
+      this._targetTiltY = 0;
+    }
+  }
+
   _handlePointerMove(e) {
     if (!this.isOpen || this.getReducedMotion() || this.isSecretModalOpen) {
+      this._targetTiltX = 0;
+      this._targetTiltY = 0;
+      return;
+    }
+
+    // On touchscreens, only tilt gently while finger is actively held down so the card always rests flat & straight
+    if (e.pointerType === 'touch' && !this._touchPressActive) {
       this._targetTiltX = 0;
       this._targetTiltY = 0;
       return;
@@ -464,11 +493,12 @@ export class PolaroidCardOverlay {
     const h = Math.max(window.innerHeight, 1);
     const nx = clamp((e.clientX / w) * 2 - 1, -1, 1);
     const ny = clamp((e.clientY / h) * 2 - 1, -1, 1);
+    const tiltScale = e.pointerType === 'touch' ? 0.42 : 1.0;
 
-    this._targetTiltY = nx * 13.5;
-    this._targetTiltX = -ny * 11.0;
-    this._glareX = clamp(50 + nx * 38, 8, 92);
-    this._glareY = clamp(45 + ny * 38, 8, 92);
+    this._targetTiltY = nx * 13.5 * tiltScale;
+    this._targetTiltX = -ny * 11.0 * tiltScale;
+    this._glareX = clamp(50 + nx * 38 * tiltScale, 8, 92);
+    this._glareY = clamp(45 + ny * 38 * tiltScale, 8, 92);
   }
 
   _renderBackText() {
@@ -519,23 +549,58 @@ export class PolaroidCardOverlay {
     }
 
     if (this.isOpen) {
+      this._fitFrontTypography();
       this._fitBackTypography();
     }
   }
 
   /**
+   * Automatically fits the front Polaroid caption title inside the bottom footer band
+   * so long 2-line titles (such as Card 07) never clip vertically or horizontally on narrow phone screens.
+   */
+  _fitFrontTypography() {
+    if (!this.polaroidFooterEl || !this.captionEl) return;
+    if (this.polaroidFooterEl.clientHeight <= 14 || this.polaroidFooterEl.clientWidth <= 20) return;
+
+    this.captionEl.style.fontSize = '';
+    if (
+      this.polaroidFooterEl.scrollHeight <= this.polaroidFooterEl.clientHeight + 1 &&
+      this.captionEl.scrollWidth <= this.captionEl.clientWidth + 6
+    ) {
+      return;
+    }
+
+    let lo = 12.0;
+    let hi = 34.0;
+    let best = 14.0;
+    for (let i = 0; i < 9; i++) {
+      const mid = (lo + hi) * 0.5;
+      this.captionEl.style.fontSize = `${mid.toFixed(1)}px`;
+      const fitsV = this.polaroidFooterEl.scrollHeight <= this.polaroidFooterEl.clientHeight + 1;
+      const fitsH = this.captionEl.scrollWidth <= this.captionEl.clientWidth + 6;
+      if (fitsV && fitsH) {
+        best = mid;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    this.captionEl.style.fontSize = `${Math.max(12.0, best * 0.95).toFixed(1)}px`;
+  }
+
+  /**
    * Automatically scales the back-face title and wish text to fill the available card area
-   * as large and readable as possible without overflowing or clipping (works for any card length & CARD_CONFIG size).
+   * as large and readable as possible without overflowing or clipping (works for any card length & mobile screen).
    */
   _fitBackTypography() {
     if (!this.backDisplayEl || !this.backTitleEl || !this.backWishDisplayEl) return;
     if (this.backDisplayEl.clientHeight <= 20 || this.backDisplayEl.clientWidth <= 20) return;
 
-    let lo = 15;
+    let lo = 11.2;
     let hi = 40;
-    let best = 20;
+    let best = 16;
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 11; i++) {
       const mid = (lo + hi) * 0.5;
       // Match the noble editorial title-to-body ratio in the reference stationery (~1.36x)
       const titlePx = mid * 1.36;
@@ -549,8 +614,8 @@ export class PolaroidCardOverlay {
         this.backDisplayEl.scrollHeight <= this.backDisplayEl.clientHeight + 1 &&
         this.backWishDisplayEl.scrollHeight <= this.backWishDisplayEl.clientHeight + 1;
       const fitsHorizontal =
-        this.backWishDisplayEl.scrollWidth <= this.backWishDisplayEl.clientWidth + 14 &&
-        this.backTitleEl.scrollWidth <= this.backTitleEl.clientWidth + 14;
+        this.backWishDisplayEl.scrollWidth <= this.backWishDisplayEl.clientWidth + 10 &&
+        this.backTitleEl.scrollWidth <= this.backTitleEl.clientWidth + 10;
 
       if (fitsVertical && fitsHorizontal) {
         best = mid;
@@ -561,7 +626,7 @@ export class PolaroidCardOverlay {
     }
 
     // Apply 94% of max fitting size for refined stationery breathing room inside the double gold border
-    const finalWishPx = Math.max(15, best * 0.94);
+    const finalWishPx = Math.max(11.2, best * 0.94);
     const finalTitlePx = finalWishPx * 1.36;
     this.backWishDisplayEl.style.fontSize = `${finalWishPx.toFixed(1)}px`;
     this.backTitleEl.style.fontSize = `${finalTitlePx.toFixed(1)}px`;
@@ -569,7 +634,7 @@ export class PolaroidCardOverlay {
       this.backSigDisplayEl.style.fontSize = `${(finalWishPx * 0.96).toFixed(1)}px`;
     }
     if (this.backKickerEl) {
-      this.backKickerEl.style.fontSize = `${clamp(finalWishPx * 0.64, 14, 21).toFixed(1)}px`;
+      this.backKickerEl.style.fontSize = `${clamp(finalWishPx * 0.64, 12.5, 21).toFixed(1)}px`;
     }
   }
 
@@ -801,10 +866,14 @@ export class PolaroidCardOverlay {
     }
 
     this._resizeCanvases();
+    this._fitFrontTypography();
     this._fitBackTypography();
     if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
-        if (this.isOpen) this._fitBackTypography();
+        if (this.isOpen) {
+          this._fitFrontTypography();
+          this._fitBackTypography();
+        }
       });
     }
     this.triggerCelestialBurst(ox, oy);
@@ -919,6 +988,7 @@ export class PolaroidCardOverlay {
     }
 
     if (this.isOpen) {
+      this._fitFrontTypography();
       this._fitBackTypography();
     }
   }

@@ -68,6 +68,18 @@ function applyTypographyConfig() {
   if (typeof CARD_CONFIG.maxViewportHeightPct === 'number' && CARD_CONFIG.maxViewportHeightPct > 0) {
     rootStyle.setProperty('--card-max-vh', `${CARD_CONFIG.maxViewportHeightPct}dvh`);
   }
+  if (
+    typeof CARD_CONFIG.mobileMaxViewportWidthPct === 'number' &&
+    CARD_CONFIG.mobileMaxViewportWidthPct > 0
+  ) {
+    rootStyle.setProperty('--card-mobile-max-vw', `${CARD_CONFIG.mobileMaxViewportWidthPct}vw`);
+  }
+  if (
+    typeof CARD_CONFIG.mobileMaxViewportHeightPct === 'number' &&
+    CARD_CONFIG.mobileMaxViewportHeightPct > 0
+  ) {
+    rootStyle.setProperty('--card-mobile-max-vh', `${CARD_CONFIG.mobileMaxViewportHeightPct}dvh`);
+  }
   if (CARD_CONFIG.aspectRatio) {
     const ratioStr = String(CARD_CONFIG.aspectRatio).trim();
     rootStyle.setProperty('--card-aspect-ratio', ratioStr);
@@ -281,17 +293,17 @@ class ChristmasExperienceApp {
     this.stateMachine = new StateMachine(
       this._startInFrost ? APP_STATES.FROST : APP_STATES.TREE
     );
-    this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
+    this.stateMachine.updateViewportMetrics(this.sceneManager.getSnowLayoutCamera());
 
     this.sceneManager.onResize((w, h) => {
       this.postProcessing.resize(w, h);
-      this.stateMachine.updateViewportMetrics(this.sceneManager.getLegacyCamera());
+      this.stateMachine.updateViewportMetrics(this.sceneManager.getSnowLayoutCamera());
       this.christmasTree.onResize();
       this.snowIsland.onResize();
       this.starfield.onResize();
       this.snowSystem.onResize();
       this.distantVillage.onResize();
-      this.snowGirl2D.onResize(this.sceneManager.getLegacyCamera());
+      this.snowGirl2D.onResize(this.sceneManager.getSnowLayoutCamera());
       this.snowStoryParticles.onResize();
       if (this.frostController) {
         this.frostController.resize(w, h);
@@ -347,7 +359,7 @@ class ChristmasExperienceApp {
     this.snowSystem = new SnowSystem();
     this.distantVillage = new DistantVillage();
     this.snowGirl2D = new SnowGirl2D();
-    this.snowGirl2D.updateLayout(this.sceneManager.getLegacyCamera());
+    this.snowGirl2D.updateLayout(this.sceneManager.getSnowLayoutCamera());
     this.snowStoryParticles = new SnowStoryParticles();
 
     scene.add(

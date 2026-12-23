@@ -29,6 +29,7 @@ export const PERSONALIZATION = {
   clickHint: 'Click the tree to unwrap the magic',
   // Nút chuyển sang cảnh cuối hiện ở đáy màn hình EXPLODE (giao diện 3) sau khi đã xem >= 1 ảnh
   continueFinalHint: 'Continue to the final scene',
+  continueFinalHintTouch: 'Swipe right or tap for final scene',
   // Dòng gợi ý đóng ảnh khi đang phóng to ảnh (PHOTO) trên máy tính và cảm ứng
   photoCloseHint: 'Click anywhere to close',
   photoCloseHintTouch: 'Tap anywhere to close',
@@ -70,6 +71,8 @@ export const frost = {
   allowSkip: false,
   // Bán kính cọ lau sương tính theo tỉ lệ cạnh ngắn màn hình (0.09 = 9%; tăng lên 0.12–0.15 để lau nhanh hơn)
   brushRadius: 0.09,
+  // Hệ số nhân bán kính cọ lau sương trên điện thoại màn dọc (màn cao & hẹp nên cọ to hơn ~38% giúp vuốt ngón tay vừa vặn)
+  mobileBrushScale: 1.38,
   // Tỉ lệ diện tích đã lau tối thiểu để mở vào màn hình chính (0.75 = phải gạt bỏ trên 75% lớp sương)
   clearThreshold: 0.75,
   // Độ dày / mờ đục của lớp họa tiết sương băng (0.45 = mỏng; 0.72 = dày mờ rõ; tối đa 0.95)
@@ -200,6 +203,9 @@ export const CARD_CONFIG = {
   maxWidthPx: 396,
   maxViewportWidthPct: 88,
   maxViewportHeightPct: 78,
+  // Giới hạn chiều rộng & chiều cao tối đa riêng cho điện thoại (đảm bảo thẻ luôn vừa vặn trong khung hình, không bao giờ tràn mép)
+  mobileMaxViewportWidthPct: 90,
+  mobileMaxViewportHeightPct: 76,
   aspectRatio: '370 / 478',
   // Tốc độ bay ra của 7 tấm thẻ trong không gian EXPLODE (càng nhỏ bay càng chậm & êm; cũ: 7.2 -> mới: 2.2)
   flyOutSpeed: 2.2,
@@ -340,6 +346,9 @@ export const TRANSITION_CONFIG = {
 export const treeView = {
   // Tỉ lệ phóng mặc định trên màn TREE (1.0 = vừa khít cả sao, vòng ngoài 2.15R & đáy đá; >1.0 = phóng to hơn)
   defaultZoom: 1.35,
+  // Tỉ lệ phóng mặc định riêng trên điện thoại màn dọc (tối ưu cho khung hình hẹp và cao để đảo tuyết & cây nổi trọn trong nền sao)
+  mobileInitialZoom: 1.38,
+  mobileDefaultZoom: 1.30,
   // Mức thu nhỏ tối đa khi cuộn chuột xuống hoặc chụm 2 ngón (thấy nhiều bầu trời sao & không gian hơn)
   minZoom: 0.65,
   // Mức phóng to tối đa khi cuộn chuột lên hoặc tách 2 ngón (quan sát gần tán lá, quả châu & hộp quà)
@@ -352,6 +361,9 @@ export const treeView = {
   safeTopPct: 0.26,
   // Giới hạn dưới của vùng 3D trên màn TREE (0.86 = hạ ~4% nhưng vẫn cách an toàn phía trên dòng gợi ý)
   safeBottomPct: 0.86,
+  // Vùng an toàn dọc riêng cho điện thoại màn dọc (nâng nhẹ tâm cây lên giữa màn cao, cách thoáng dòng gợi ý & nút đáy)
+  safeTopPctPortrait: 0.20,
+  safeBottomPctPortrait: 0.80,
   // Lề ngang an toàn mỗi bên trái/phải (0.05 = chừa tối thiểu 5% mỗi mép)
   safeSidePct: 0.05,
   // Góc nhìn chúc xuống mục tiêu sau khi xoay đủ số vòng (trạng thái chuẩn hiện tại: 15°, zoom 1.0x)
@@ -445,12 +457,12 @@ export const HAND_CONFIG = {
 export const SNOW_TIMELINE = {
   // Tỉ lệ kích thước cây thông ở cảnh SNOW trên máy tính (tăng lên 1.06 để ngôi sao đỉnh nằm đúng tầm mắt ngước nhìn ~47° của cô gái)
   treeScaleInSnow: 1.06,
-  // Tỉ lệ kích thước cây thông ở cảnh SNOW trên điện thoại (màn dọc)
-  treeScaleInSnowPortrait: 0.76,
+  // Tỉ lệ kích thước cây thông ở cảnh SNOW trên điện thoại (màn dọc) — cân đối với camera gần hơn trên màn cao
+  treeScaleInSnowPortrait: 0.66,
   // Độ lệch tâm sang phải ở màn ngang: 0.50 + 0.185 = 68.5% chiều ngang (cân bằng khung hình trái/phải và giữ nguyên góc nhìn từ cô gái tới sao)
   treeViewportShiftRatio: 0.185,
-  // Độ lệch tâm sang phải ở màn dọc (điện thoại)
-  treeViewportShiftRatioPortrait: 0.155,
+  // Độ lệch tâm sang phải ở màn dọc (điện thoại): 0.50 + 0.20 = 70% chiều ngang, nhường nửa trái thoáng cho cô gái
+  treeViewportShiftRatioPortrait: 0.20,
   // Lề trái cột chữ hạt trên màn ngang (0.105 = 10.5% chiều ngang -> cân đều hai mép và kéo chữ lại gần cô gái hơn)
   textLeftPct: 0.105,
   // Tịnh tiến cây thông tiến nhẹ về phía trước theo trục Z trong cảnh SNOW để cùng mặt phẳng tuyết với cô gái
@@ -550,8 +562,8 @@ export const SNOW_GIRL_2D_CONFIG = {
   groundDustCount: 5500,
   // Vị trí & chiều cao trên máy tính (ngang) — dịch sang phải đồng bộ với cây thông (+0.80) để giữ nguyên tia nhìn khớp thẳng đỉnh sao
   landscape: { x: -1.05, yOffset: -0.02, z: 1.05, height: 2.92 },
-  // Vị trí & chiều cao trên điện thoại (dọc)
-  portrait: { x: -1.52, yOffset: -0.02, z: 1.05, height: 1.86 },
+  // Vị trí & chiều cao trên điện thoại (dọc) — tỉ lệ rõ nét trên màn cao, tia nhìn ~49° hướng thẳng lên ngôi sao đỉnh cây
+  portrait: { x: -1.32, yOffset: -0.02, z: 0.95, height: 2.34 },
   // Lật ngang nhân vật (false = quay mặt hướng sang phải nhìn cây thông)
   flipX: false,
   // Độ sáng/rõ tổng thể (0.0 – 1.2)
@@ -603,4 +615,26 @@ export const AUDIO_CONFIG = {
   pauseWhenTabHidden: true,
   // Hiện nút bật/tắt loa hình tròn tinh tế ở góc màn hình (cạnh nút Camera)
   showToggleButton: true,
+};
+
+/**
+ * Cấu hình cử chỉ cảm ứng riêng cho điện thoại (Mobile Touch Gestures).
+ */
+export const MOBILE_GESTURE_CONFIG = {
+  // Bật/tắt hiệu ứng trên điện thoại: dùng 2 ngón phóng to (mở rộng) cây quá mức giới hạn maxZoom để bung sang màn EXPLODE
+  pinchExpandToExplode: true,
+  // Ngưỡng kéo giãn vượt quá maxZoom để kích hoạt bung cây (1.18 = mở rộng vượt 18% sau khi chạm maxZoom)
+  pinchOvershootRatio: 1.18,
+  // Hệ số đàn hồi thị giác tối đa khi đang kéo giãn cây vượt maxZoom trước khi bung (1.13 = cây phình nhẹ 13% tạo lực căng)
+  pinchVisualElasticMaxRatio: 1.13,
+  // Bật/tắt cử chỉ trên điện thoại: ở màn EXPLODE (sau khi đã mở >= 1 thẻ), vuốt nhanh sang phải (flick) sẽ qua cảnh cuối SNOW (UI 4)
+  swipeRightToSnow: true,
+  // Quãng đường vuốt sang phải tối thiểu (px) để nhận diện cú vuốt chuyển cảnh
+  swipeRightMinDistancePx: 54,
+  // Vận tốc vuốt ngang tối thiểu (px/ms; 0.25 = 250 px/giây) — kéo chậm dưới ngưỡng này vẫn xoay vòng 7 thẻ bình thường
+  swipeRightMinVelocityPxPerMs: 0.25,
+  // Thời lượng tối đa của một cú vuốt nhanh (ms) — giữ ngón tay kéo lâu hơn sẽ chỉ xoay không gian thẻ
+  swipeRightMaxDurationMs: 580,
+  // Tỉ lệ độ lệch dọc tối đa so với độ lệch ngang (0.65 = hướng vuốt ngang rõ ràng)
+  swipeRightMaxVerticalRatio: 0.65,
 };

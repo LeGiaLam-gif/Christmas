@@ -221,7 +221,7 @@ export class PolaroidGallery {
       const treePos = new THREE.Vector3(Math.cos(treeAngle) * treeR, treeY, Math.sin(treeAngle) * treeR);
       const treeRot = new THREE.Euler(0, Math.atan2(treePos.x, treePos.z), 0, 'YXZ');
 
-      // EXPLODE floating 3D galaxy ring
+      // EXPLODE floating 3D galaxy ring (landscape wide orbit vs portrait tall helical cylinder)
       const galAngle = (index / count) * Math.PI * 2.0;
       const galRadius = 5.2 + (index % 3) * 1.25;
       const galY = ((index % 4) - 1.5) * 1.15 + 0.3;
@@ -234,6 +234,23 @@ export class PolaroidGallery {
         ((index % 3) - 1) * 0.1,
         Math.atan2(scatterPos.x, scatterPos.z),
         ((index % 2) * 2 - 1) * 0.07,
+        'YXZ'
+      );
+
+      // Portrait phone layout: narrower horizontal radius so cards stay inside narrow screen width,
+      // and staggered tall vertical helix utilizing the phone's tall vertical space without overlap
+      const portraitOrder = [0, 4, 1, 5, 2, 6, 3][index % 7] ?? index;
+      const galRadiusPortrait = 2.55 + (index % 3) * 0.52;
+      const galYPortrait = -3.25 + (portraitOrder / Math.max(1, count - 1)) * 6.45;
+      const scatterPosPortrait = new THREE.Vector3(
+        Math.cos(galAngle) * galRadiusPortrait,
+        galYPortrait,
+        Math.sin(galAngle) * galRadiusPortrait
+      );
+      const scatterRotPortrait = new THREE.Euler(
+        ((index % 3) - 1) * 0.08,
+        Math.atan2(scatterPosPortrait.x, scatterPosPortrait.z),
+        ((index % 2) * 2 - 1) * 0.06,
         'YXZ'
       );
 
@@ -252,6 +269,8 @@ export class PolaroidGallery {
         treeQuat: new THREE.Quaternion().setFromEuler(treeRot),
         scatterPos,
         scatterQuat: new THREE.Quaternion().setFromEuler(scatterRot),
+        scatterPosPortrait,
+        scatterQuatPortrait: new THREE.Quaternion().setFromEuler(scatterRotPortrait),
         phase: index * 0.78,
         spinSpeed: (index % 2 === 0 ? 1 : -1) * (0.14 + (index % 3) * 0.04),
       });
@@ -376,10 +395,14 @@ export class PolaroidGallery {
 
     const flyOutSpeed = CARD_CONFIG.flyOutSpeed ?? 2.2;
     const smoothAlpha = reducedMotion ? 1.0 : 1 - Math.exp(-flyOutSpeed * dt);
+    const isPortrait = Boolean(camera && camera.aspect < 0.88);
+    const portraitCardBoost = isPortrait ? 1.38 : 1.0;
 
     for (let i = 0; i < this.cards.length; i++) {
       const card = this.cards[i];
       const isSelected = isPhoto && i === this.activeIndex && photoSnowFade > 0.05;
+      const activeScatterPos = isPortrait ? card.scatterPosPortrait : card.scatterPos;
+      const activeScatterQuat = isPortrait ? card.scatterQuatPortrait : card.scatterQuat;
 
       if (isSelected) {
         // Selected card is presented by the central interactive 3D PolaroidCardOverlay; hide the flat 3D plane cleanly
@@ -389,19 +412,19 @@ export class PolaroidGallery {
         card.group.visible = false;
       } else {
         if (reducedMotion) {
-          card.group.position.copy(card.scatterPos);
-          card.group.quaternion.copy(card.scatterQuat);
-          const targetScale = isPhoto ? 0.76 : 1.05;
+          card.group.position.copy(activeScatterPos);
+          card.group.quaternion.copy(activeScatterQuat);
+          const targetScale = (isPhoto ? 0.76 : 1.05) * portraitCardBoost;
           card.group.scale.setScalar(targetScale);
           card.group.visible = cardOpacity > 0.01 && progress > 0.01;
         } else {
-          this._tempVec.lerpVectors(card.treePos, card.scatterPos, progress);
+          this._tempVec.lerpVectors(card.treePos, activeScatterPos, progress);
           const bob = Math.sin(elapsedTime * 1.05 + card.phase) * (0.14 * progress);
           this._tempVec.y += bob;
 
           card.group.position.lerp(this._tempVec, smoothAlpha);
 
-          this._tempQuat.copy(card.treeQuat).slerp(card.scatterQuat, progress);
+          this._tempQuat.copy(card.treeQuat).slerp(activeScatterQuat, progress);
           if (progress > 0.05) {
             this._tempEuler.set(
               Math.sin(elapsedTime * 0.6 + card.phase) * 0.08 * progress,
@@ -414,7 +437,7 @@ export class PolaroidGallery {
           card.group.quaternion.slerp(this._tempQuat, smoothAlpha);
 
           // Shrink cleanly to 0 scale & 0 opacity over 0.0-0.6s into SNOW (and hidden at 0 in TREE)
-          const baseScale = 1.05 * progress * photoSnowFade;
+          const baseScale = 1.05 * portraitCardBoost * progress * photoSnowFade;
           const targetScale = isPhoto ? baseScale * 0.72 : baseScale;
           const s =
             photoSnowFade < 0.99

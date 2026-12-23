@@ -612,7 +612,9 @@ export class FrostController {
 
   _wipeSegment(x0, y0, x1, y1) {
     const shortSide = Math.min(this.cssWidth, this.cssHeight);
-    const brushCssR = Math.max(18, shortSide * (frost.brushRadius || 0.09));
+    const isPortrait = this.cssWidth / Math.max(this.cssHeight, 1) < 0.88;
+    const mobileScale = isPortrait ? (frost.mobileBrushScale ?? 1.38) : 1.0;
+    const brushCssR = Math.max(18, shortSide * (frost.brushRadius || 0.09) * mobileScale);
     const step = Math.max(4, brushCssR * 0.22);
     const dist = Math.hypot(x1 - x0, y1 - y0);
     const count = Math.max(1, Math.ceil(dist / step));

@@ -128,6 +128,14 @@ export class StoryOverlay {
         : baseHint;
     }
 
+    if (this.continueBtnTextEl) {
+      this.continueBtnTextEl.textContent = this.isTouchMode
+        ? PERSONALIZATION.continueFinalHintTouch ||
+          PERSONALIZATION.continueFinalHint ||
+          'Swipe right or tap for final scene'
+        : PERSONALIZATION.continueFinalHint || 'Continue to the final scene';
+    }
+
     if (this.photoCloseHintEl) {
       this.photoCloseHintEl.textContent = this.isTouchMode
         ? PERSONALIZATION.photoCloseHintTouch || 'Tap anywhere to close'

@@ -169,10 +169,10 @@ export class StateMachine {
     const isPortrait = camera.aspect < 0.9;
 
     const shiftRatio = isPortrait
-      ? (SNOW_TIMELINE.treeViewportShiftRatioPortrait ?? 0.135)
+      ? (SNOW_TIMELINE.treeViewportShiftRatioPortrait ?? 0.20)
       : SNOW_TIMELINE.treeViewportShiftRatio;
     this.snowShiftWorldX = Math.max(
-      1.1,
+      0.85,
       Math.min(5.2, visibleWidth * shiftRatio)
     );
     this.snowShiftWorldZ = isPortrait

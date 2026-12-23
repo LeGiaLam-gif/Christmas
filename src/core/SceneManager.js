@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COLORS, SNOW_CONFIG, TREE_CONFIG, treeView } from '../config.js';
+import { COLORS, MOBILE_GESTURE_CONFIG, SNOW_CONFIG, TREE_CONFIG, treeView } from '../config.js';
 
 const SPACE_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
@@ -122,10 +122,17 @@ export function getSnowMoundHeight(x = 0, z = 0) {
   return SNOW_CONFIG.groundY + getSnowTerrainOffset(x, z);
 }
 
-// Safe-zone NDC limits & pitch derived dynamically from config.js `treeView`
-function getTreeViewLimits() {
-  const topNdc = 1.0 - 2.0 * treeView.safeTopPct;
-  const bottomNdc = 1.0 - 2.0 * treeView.safeBottomPct;
+// Safe-zone NDC limits & pitch derived dynamically from config.js `treeView` (portrait-aware)
+function getTreeViewLimits(aspect = 1.0) {
+  const isPortrait = aspect < 0.88;
+  const safeTop = isPortrait
+    ? (treeView.safeTopPctPortrait ?? treeView.safeTopPct)
+    : treeView.safeTopPct;
+  const safeBottom = isPortrait
+    ? (treeView.safeBottomPctPortrait ?? treeView.safeBottomPct)
+    : treeView.safeBottomPct;
+  const topNdc = 1.0 - 2.0 * safeTop;
+  const bottomNdc = 1.0 - 2.0 * safeBottom;
   const centerNdc = (topNdc + bottomNdc) * 0.5;
   const maxAbsX = 1.0 - 2.0 * treeView.safeSidePct;
   const pitchSlope = Math.tan((treeView.cameraPitchDeg * Math.PI) / 180);
@@ -177,6 +184,7 @@ export class SceneManager {
     this.camera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 220);
     this._probeCamera = new THREE.PerspectiveCamera(treeView.fov, this.width / Math.max(this.height, 1), 0.1, 220);
     this._legacyCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 220);
+    this._snowCamera = new THREE.PerspectiveCamera(44, this.width / Math.max(this.height, 1), 0.1, 220);
 
     // Three poses: legacy (EXPLODE/PHOTO), eye-level (SNOW), and auto-framed (TREE) + interactive TREE zoom
     this._legacyPose = { pos: new THREE.Vector3(0, 1.89, 13.0), lookAt: new THREE.Vector3(0, 0.24, 0) };
@@ -194,16 +202,15 @@ export class SceneManager {
     // Interactive zoom & vertical orbit pitch state strictly for UI 1 (TREE)
     // Starts at the lower heroic angle (initialPitchDeg / initialZoom) and glides smoothly to
     // (cameraPitchDeg / defaultZoom) after treeView.autoSwitchAfterTurns full rotations.
-    const rawStartZoom =
-      typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
-    const isNarrowPortrait = this.width / Math.max(this.height, 1) < 0.85;
-    const startZoom = isNarrowPortrait ? Math.min(rawStartZoom, treeView.defaultZoom) : rawStartZoom;
+    this._wasPortrait = this.width / Math.max(this.height, 1) < 0.88;
+    const startZoom = this._getConfiguredTreeZoom(true);
     const startPitch =
       typeof treeView.initialPitchDeg === 'number'
         ? treeView.initialPitchDeg
         : treeView.cameraPitchDeg;
     this._targetTreeZoom = this._clampTreeZoom(startZoom);
     this._currentTreeZoom = this._targetTreeZoom;
+    this._rawPinchZoom = this._targetTreeZoom;
     this._targetTreePitchDeg = this._clampTreePitchDeg(startPitch);
     this._currentTreePitchDeg = this._targetTreePitchDeg;
     this._targetHoverPitchDeg = 0;
@@ -259,10 +266,13 @@ export class SceneManager {
     this._legacyPose.lookAt.set(0, lookY, 0);
 
     // Eye-level SNOW camera: glides smoothly to near-horizon eye level in Stage 3 (1.2-2.5s)
-    // framing the wide snow ground, girl on the left, full grounded tree on the right, and lit village horizon
-    const snowLookY = aspect < 0.85 ? -0.45 : -0.26;
+    // On portrait phones, brings the camera closer and lowers lookY slightly so the upper sky holds
+    // the particle poem while the girl & spinning tree fill the lower half with rich visual presence.
+    const isPortrait = aspect < 0.88;
+    const snowLookY = isPortrait ? -0.82 : -0.26;
     const snowCamY = snowLookY + 0.36;
-    this._snowPose.pos.set(0, snowCamY, dist * 1.03);
+    const snowDist = isPortrait ? Math.max(dVert * 1.28, dist * 0.72) : dist * 1.03;
+    this._snowPose.pos.set(0, snowCamY, snowDist);
     this._snowPose.lookAt.set(0, snowLookY, 0);
 
     this._legacyCamera.aspect = aspect;
@@ -270,13 +280,28 @@ export class SceneManager {
     this._legacyCamera.lookAt(this._legacyPose.lookAt);
     this._legacyCamera.updateProjectionMatrix();
     this._legacyCamera.updateMatrixWorld(true);
+
+    this._snowCamera.aspect = aspect;
+    this._snowCamera.position.copy(this._snowPose.pos);
+    this._snowCamera.lookAt(this._snowPose.lookAt);
+    this._snowCamera.updateProjectionMatrix();
+    this._snowCamera.updateMatrixWorld(true);
   }
 
   /**
-   * Returns a camera configured at the exact legacy pose for SNOW/EXPLODE layout metrics.
+   * Returns a camera configured at the exact legacy pose for EXPLODE layout metrics.
    */
   getLegacyCamera() {
     return this._legacyCamera;
+  }
+
+  /**
+   * Returns the SNOW layout camera: on desktop (>= 0.88 aspect) preserves exact legacy metrics
+   * bit-for-bit; on portrait phones (< 0.88 aspect) matches the closer portrait SNOW camera pose.
+   */
+  getSnowLayoutCamera() {
+    const aspect = this.width / Math.max(this.height, 1);
+    return aspect < 0.88 ? this._snowCamera : this._legacyCamera;
   }
 
   /**
@@ -438,6 +463,24 @@ export class SceneManager {
     this.applyCameraForState(this._lastTreeWeight);
   }
 
+  _getConfiguredTreeZoom(isInitial = false) {
+    const isPortrait = this.width / Math.max(this.height, 1) < 0.88;
+    if (isPortrait) {
+      if (isInitial) {
+        return typeof treeView.mobileInitialZoom === 'number'
+          ? treeView.mobileInitialZoom
+          : treeView.defaultZoom;
+      }
+      return typeof treeView.mobileDefaultZoom === 'number'
+        ? treeView.mobileDefaultZoom
+        : treeView.defaultZoom;
+    }
+    if (isInitial) {
+      return typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
+    }
+    return treeView.defaultZoom;
+  }
+
   _clampTreeZoom(zoom) {
     return Math.max(treeView.minZoom, Math.min(treeView.maxZoom, zoom));
   }
@@ -450,13 +493,57 @@ export class SceneManager {
 
   /**
    * Scales target zoom smoothly for UI 1 (TREE) from wheel scroll, pinch-to-zoom, or +/- keys.
+   * When `allowElasticOvershoot` is true (mobile 2-finger pinch expand), allows subtle elastic
+   * stretching past `maxZoom` and reports when the user expands beyond `pinchOvershootRatio`
+   * to burst/unwrap the tree into EXPLODE (UI 2).
    */
-  multiplyTreeZoom(factor) {
-    if (!Number.isFinite(factor) || factor <= 0) return;
+  multiplyTreeZoom(factor, { allowElasticOvershoot = false } = {}) {
+    if (!Number.isFinite(factor) || factor <= 0) {
+      return { reachedExplodeThreshold: false, rawZoom: this._targetTreeZoom };
+    }
     if (Math.abs(factor - 1.0) > 1e-4) {
       this._autoSwitchTween = null;
     }
-    this._targetTreeZoom = this._clampTreeZoom(this._targetTreeZoom * factor);
+
+    if (!allowElasticOvershoot) {
+      this._targetTreeZoom = this._clampTreeZoom(this._targetTreeZoom * factor);
+      this._rawPinchZoom = this._targetTreeZoom;
+      return { reachedExplodeThreshold: false, rawZoom: this._rawPinchZoom };
+    }
+
+    const baseRaw = Number.isFinite(this._rawPinchZoom) ? this._rawPinchZoom : this._targetTreeZoom;
+    const maxZ = treeView.maxZoom;
+    const minZ = treeView.minZoom;
+    const overshootRatio = Math.max(1.04, Number(MOBILE_GESTURE_CONFIG.pinchOvershootRatio) || 1.18);
+    const explodeZoom = maxZ * overshootRatio;
+    const nextRaw = Math.max(minZ, Math.min(explodeZoom * 1.05, baseRaw * factor));
+    this._rawPinchZoom = nextRaw;
+
+    if (nextRaw <= maxZ) {
+      this._targetTreeZoom = this._clampTreeZoom(nextRaw);
+      return { reachedExplodeThreshold: false, rawZoom: nextRaw };
+    }
+
+    // Gentle elastic visual stretch while expanding between maxZoom and explodeZoom
+    const elasticMaxRatio = Math.max(
+      1.02,
+      Number(MOBILE_GESTURE_CONFIG.pinchVisualElasticMaxRatio) || 1.13
+    );
+    const progressPastMax = Math.min(1.0, (nextRaw - maxZ) / Math.max(1e-4, explodeZoom - maxZ));
+    this._targetTreeZoom = maxZ * (1.0 + (elasticMaxRatio - 1.0) * progressPastMax);
+
+    return {
+      reachedExplodeThreshold: nextRaw >= explodeZoom,
+      rawZoom: nextRaw,
+    };
+  }
+
+  /**
+   * Releases any un-triggered mobile pinch elastic stretch smoothly back to `maxZoom`.
+   */
+  releaseTreeZoomOvershoot() {
+    this._targetTreeZoom = this._clampTreeZoom(this._targetTreeZoom);
+    this._rawPinchZoom = this._targetTreeZoom;
   }
 
   /**
@@ -480,11 +567,12 @@ export class SceneManager {
   triggerPostSpinViewSwitch() {
     this._hasAutoSwitchedView = true;
     const duration = Math.max(0.25, treeView.autoSwitchDuration ?? 2.8);
+    const targetDefaultZoom = this._clampTreeZoom(this._getConfiguredTreeZoom(false));
     this._autoSwitchTween = {
       fromPitch: this._currentTreePitchDeg,
       toPitch: this._clampTreePitchDeg(treeView.cameraPitchDeg),
       fromZoom: this._currentTreeZoom,
-      toZoom: this._clampTreeZoom(treeView.defaultZoom),
+      toZoom: targetDefaultZoom,
       elapsed: 0,
       duration,
     };
@@ -505,16 +593,14 @@ export class SceneManager {
   resetForReplay() {
     this._hasAutoSwitchedView = false;
     this._autoSwitchTween = null;
-    const rawInitZoom =
-      typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
-    const isNarrowPortrait = this.width / Math.max(this.height, 1) < 0.85;
-    const initZoom = isNarrowPortrait ? Math.min(rawInitZoom, treeView.defaultZoom) : rawInitZoom;
+    const initZoom = this._getConfiguredTreeZoom(true);
     const initPitch =
       typeof treeView.initialPitchDeg === 'number'
         ? treeView.initialPitchDeg
         : treeView.cameraPitchDeg;
     this._targetTreeZoom = this._clampTreeZoom(initZoom);
     this._currentTreeZoom = this._targetTreeZoom;
+    this._rawPinchZoom = this._targetTreeZoom;
     this._targetTreePitchDeg = this._clampTreePitchDeg(initPitch);
     this._currentTreePitchDeg = this._targetTreePitchDeg;
     this._targetHoverPitchDeg = 0;
@@ -527,17 +613,14 @@ export class SceneManager {
   resetTreeZoom() {
     this._autoSwitchTween = null;
     const useStandard = this._hasAutoSwitchedView;
-    const rawInitZoom =
-      typeof treeView.initialZoom === 'number' ? treeView.initialZoom : treeView.defaultZoom;
-    const isNarrowPortrait = this.width / Math.max(this.height, 1) < 0.85;
-    const initZoom = isNarrowPortrait ? Math.min(rawInitZoom, treeView.defaultZoom) : rawInitZoom;
-    const targetZoom = useStandard ? treeView.defaultZoom : initZoom;
+    const targetZoom = this._getConfiguredTreeZoom(!useStandard);
     const targetPitch = useStandard
       ? treeView.cameraPitchDeg
       : typeof treeView.initialPitchDeg === 'number'
         ? treeView.initialPitchDeg
         : treeView.cameraPitchDeg;
     this._targetTreeZoom = this._clampTreeZoom(targetZoom);
+    this._rawPinchZoom = this._targetTreeZoom;
     this._targetTreePitchDeg = this._clampTreePitchDeg(targetPitch);
     this._targetHoverPitchDeg = 0;
   }
@@ -613,7 +696,7 @@ export class SceneManager {
     }
 
     const aspect = this.width / Math.max(this.height, 1);
-    const { topNdc, bottomNdc, centerNdc, maxAbsX, pitchSlope } = getTreeViewLimits();
+    const { topNdc, bottomNdc, centerNdc, maxAbsX, pitchSlope } = getTreeViewLimits(aspect);
 
     const solveCenteredLookY = (dist) => {
       let lo = this._envelopeMidY - 4.0;
@@ -804,6 +887,15 @@ export class SceneManager {
   _onResize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
+    const nowPortrait = this.width / Math.max(this.height, 1) < 0.88;
+    if (nowPortrait !== this._wasPortrait) {
+      this._wasPortrait = nowPortrait;
+      const nextDefault = this._clampTreeZoom(
+        this._getConfiguredTreeZoom(!this._hasAutoSwitchedView)
+      );
+      this._targetTreeZoom = nextDefault;
+      this._rawPinchZoom = nextDefault;
+    }
 
     this._computeLegacyFraming();
     this._computeTreeAutoFraming();

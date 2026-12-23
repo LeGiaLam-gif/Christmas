@@ -290,22 +290,38 @@ export class SnowStoryParticles {
       const flTopY = sigY + sigFontPx * 0.24;
       this._drawCalligraphicFlourish(ctx, flLeftX, flRightX, flBaseY, flMidY, flTopY, starAnchors, flourishSpray, scale);
     } else {
-      // MOBILE PORTRAIT LAYOUT: Razor-sharp compact column in open upper sky (y = 3.5%..37%) clear of girl & tree
-      const leftX = cw * 0.052;
-      const topY = ch * 0.036;
-      const poemFontPx = Math.min(ch * 0.0245, cw * 0.056);
-      const lineStep = poemFontPx * 1.24;
+      // MOBILE PORTRAIT LAYOUT: Balanced 6-line poetic column in the open upper winter sky (y ~ 4.2%..36%)
+      // Auto-clamps font size so the longest line never exceeds 84% screen width on narrow 360px-414px phones
+      const leftX = cw * 0.075;
+      const topY = ch * 0.042;
+      const maxAllowedWidth = cw * 0.85;
 
+      const compactLines =
+        poemLines.length >= 10
+          ? [
+              `${poemLines[0]} ${poemLines[1]}`.trim(),
+              `${poemLines[2]}`.trim(),
+              `${poemLines[3]} ${poemLines[4]}`.trim(),
+              `${poemLines[5]} ${poemLines[6]}`.trim(),
+              `${poemLines[7]} ${poemLines[8]}`.trim(),
+              `${poemLines[9]}`.trim(),
+            ]
+          : poemLines.filter(Boolean);
+
+      let poemFontPx = Math.min(ch * 0.0255, cw * 0.062);
+      ctx.font = `400 ${poemFontPx.toFixed(1)}px ${fontStack}`;
+      let widestLine = 1;
+      for (const line of compactLines) {
+        const w = ctx.measureText(line).width;
+        if (w > widestLine) widestLine = w;
+      }
+      if (widestLine > maxAllowedWidth) {
+        poemFontPx *= maxAllowedWidth / widestLine;
+      }
+
+      const lineStep = poemFontPx * 1.22;
       ctx.textAlign = 'left';
       ctx.font = `400 ${poemFontPx.toFixed(1)}px ${fontStack}`;
-
-      const compactLines = [
-        `${poemLines[0] || ''} ${poemLines[1] || ''}`.trim(),
-        `${poemLines[2] || ''} ${poemLines[3] || ''}`.trim(),
-        `${poemLines[4] || ''} ${poemLines[5] || ''}`.trim(),
-        `${poemLines[6] || ''} ${poemLines[7] || ''}`.trim(),
-        `${poemLines[8] || ''} ${poemLines[9] || ''}`.trim(),
-      ].filter(Boolean);
 
       let y = topY;
       for (const line of compactLines) {
@@ -313,7 +329,7 @@ export class SnowStoryParticles {
         y += lineStep;
       }
 
-      const subY = y + poemFontPx * 0.44;
+      const subY = y + poemFontPx * 0.36;
       const subFontPx = poemFontPx * 0.94;
       ctx.font = `400 ${subFontPx.toFixed(1)}px ${fontStack}`;
       ctx.fillText(subline, leftX, subY);
@@ -325,18 +341,18 @@ export class SnowStoryParticles {
         size: 16,
       });
 
-      const sigY = subY + subFontPx * 1.22;
+      const sigY = subY + subFontPx * 1.18;
       const sigFontPx = poemFontPx * 1.06;
       const sigCenterX = leftX + subWidth * 0.48;
       ctx.textAlign = 'center';
       ctx.font = `400 ${sigFontPx.toFixed(1)}px ${fontStack}`;
       ctx.fillText(signature, sigCenterX, sigY);
 
-      const flLeftX = leftX + subWidth * 0.06;
-      const flRightX = leftX + subWidth * 1.05;
-      const flBaseY = sigY + sigFontPx * 1.06;
-      const flMidY = sigY + sigFontPx * 1.30;
-      const flTopY = sigY + sigFontPx * 0.34;
+      const flLeftX = leftX + subWidth * 0.04;
+      const flRightX = leftX + subWidth * 1.18;
+      const flBaseY = sigY + sigFontPx * 1.16;
+      const flMidY = sigY + sigFontPx * 1.38;
+      const flTopY = sigY + sigFontPx * 0.54;
       this._drawCalligraphicFlourish(ctx, flLeftX, flRightX, flBaseY, flMidY, flTopY, starAnchors, flourishSpray, scale);
     }
 

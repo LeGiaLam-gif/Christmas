@@ -76,6 +76,7 @@ body {
   width: 100%;
   height: 100dvh;
   display: block;
+  touch-action: none;
   cursor: grab;
 }
 
@@ -121,7 +122,7 @@ body {
   opacity: 0;
   visibility: hidden;
   transform: translateY(10px);
-  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
+  transition: none;
 }
 
 .tree-click-hint.is-frost-hidden {
@@ -130,7 +131,7 @@ body {
   pointer-events: none !important;
   animation: none;
   transform: translate(-50%, 10px);
-  transition: opacity 0.72s ease, transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.72s ease;
+  transition: none;
 }
 
 .right-controls {
@@ -142,6 +143,7 @@ body {
   visibility: hidden;
   pointer-events: none;
   transform: translateY(10px);
+  transition: none;
 }
 
 /* Unified Belinda script cream-to-gold gradient title with soft warm halo — never wraps */
@@ -586,6 +588,16 @@ body {
     width: 118px;
     height: 86px;
   }
+
+  .frost-headline {
+    font-size: clamp(1.58rem, 6.4vw, 2.35rem);
+    max-width: 88vw;
+    line-height: 1.30;
+  }
+
+  .frost-prompt {
+    font-size: clamp(1.10rem, 4.3vw, 1.44rem);
+  }
 }
 
 /* Ultra-narrow screens (<=375px width, e.g. 360x640): keep 1-line title & pill clear of edges */
@@ -836,6 +848,7 @@ body {
   padding: calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);
   opacity: 0;
   visibility: hidden;
+  touch-action: manipulation;
   transition: opacity var(--card-fly-duration, 1.5s) ease-out, visibility var(--card-fly-duration, 1.5s) ease;
 }
 
@@ -850,6 +863,7 @@ body {
   inset: 0;
   background: transparent;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .card-sparkle-canvas {
@@ -895,12 +909,15 @@ body {
 
 .card-tilt-shell {
   width: min(
-    calc(var(--card-max-vw) * var(--card-open-scale)),
-    calc(var(--card-max-px) * var(--card-open-scale)),
-    calc(var(--card-max-vh) * var(--card-aspect-num) * var(--card-open-scale))
+    var(--card-max-vw, 88vw),
+    calc(100vw - 28px),
+    calc(var(--card-max-px, 396px) * var(--card-open-scale, 1)),
+    calc(var(--card-max-vh, 78dvh) * var(--card-aspect-num, 0.774)),
+    calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 44px) * var(--card-aspect-num, 0.774))
   );
   aspect-ratio: var(--card-aspect-ratio);
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   will-change: transform;
 }
 
@@ -909,8 +926,10 @@ body {
   width: 100%;
   height: 100%;
   transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
   transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .card-flipper.is-flipped {
@@ -923,11 +942,23 @@ body {
   border-radius: 18px;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transform-style: preserve-3d;
+}
+
+.card-face-front {
+  transform: rotateY(0deg) translateZ(1px);
 }
 
 .card-face-back {
-  transform: rotateY(180deg);
+  transform: rotateY(180deg) translateZ(1px);
+  pointer-events: none;
+}
+
+.card-flipper.is-flipped .card-face-front {
+  pointer-events: none;
+}
+
+.card-flipper.is-flipped .card-face-back {
+  pointer-events: auto;
 }
 
 /* Refined metallic antique-gold outer rim & soft midnight-gold aura */
@@ -1152,6 +1183,8 @@ body {
 .card-polaroid-footer {
   position: relative;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1447,18 +1480,120 @@ body {
   flex-shrink: 0;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 680px) {
+  .photo-card-overlay {
+    padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 16px);
+  }
+
+  .card-tilt-shell {
+    width: min(
+      var(--card-mobile-max-vw, 90vw),
+      calc(100vw - 24px),
+      calc(var(--card-max-px, 396px) * var(--card-open-scale, 1)),
+      calc(var(--card-mobile-max-vh, 76dvh) * var(--card-aspect-num, 0.774)),
+      calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 92px) * var(--card-aspect-num, 0.774))
+    );
+  }
+}
+
+@media (max-width: 540px), (max-height: 540px) {
   .card-surface-front {
-    padding: 15px 15px 14px;
+    padding: 15px 15px 11px;
   }
 
   .card-surface-back {
-    padding: 15px;
+    padding: 11px;
+  }
+
+  .card-back-inner {
+    padding: 16px 13px 12px;
+    box-shadow:
+      inset 0 0 0 3px rgba(10, 24, 48, 0.92),
+      inset 0 0 0 4px rgba(223, 189, 118, 0.58);
   }
 
   .card-corner-svg {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .card-corner-svg.corner-tl {
+    top: 8px;
+    left: 8px;
+  }
+
+  .card-corner-svg.corner-tr {
+    top: 8px;
+    right: 8px;
+  }
+
+  .card-corner-svg.corner-bl {
+    bottom: 8px;
+    left: 8px;
+  }
+
+  .card-corner-svg.corner-br {
+    bottom: 8px;
+    right: 8px;
+  }
+
+  .card-polaroid-footer {
+    padding-top: 6px;
+  }
+
+  .card-caption-title {
+    font-size: clamp(1.12rem, 4.4vmin, 1.62rem);
+    line-height: 1.18;
+    padding: 0 6px;
+  }
+
+  .card-caption-date {
+    margin-top: 3px;
+    font-size: 0.78rem;
+  }
+
+  .card-back-header {
+    gap: 7px;
+    margin-bottom: 3px;
+  }
+
+  .card-back-star {
+    font-size: 11px;
+  }
+
+  .card-back-top-ornament {
+    width: min(58%, 154px);
+    margin: 2px 0 6px;
+  }
+
+  .card-back-bottom-ornament {
+    width: min(46%, 124px);
+    margin-top: 4px;
+  }
+
+  .card-back-display {
+    padding: 2px 4px;
+  }
+
+  .card-back-wish-display {
+    padding: 2px 4px;
+  }
+
+  .card-stanza-star {
+    margin: 4px 0;
+  }
+}
+
+@media (max-height: 520px) {
+  .photo-card-overlay {
+    padding: calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px);
+  }
+
+  .card-tilt-shell {
+    width: min(
+      var(--card-max-vw, 88vw),
+      calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 26px) * var(--card-aspect-num, 0.774))
+    );
   }
 }
 
