@@ -20,6 +20,7 @@ import { InputFallback } from './systems/InputFallback.js';
 import { ChristmasTree } from './actors/ChristmasTree.js';
 import { PolaroidGallery } from './actors/PolaroidGallery.js';
 import { SnowGirl2D } from './actors/SnowGirl2D.js';
+import { SnowStoryParticles } from './actors/SnowStoryParticles.js';
 import { Starfield } from './layers/Starfield.js';
 import { SnowIsland } from './layers/SnowIsland.js';
 import { SnowSystem, getWideSnowHeight } from './layers/SnowSystem.js';
@@ -224,6 +225,7 @@ class ChristmasExperienceApp {
               wipeDustCount: 0,
               burstShardCount: 0,
             },
+        storyParticles: this.snowStoryParticles ? this.snowStoryParticles.getDebugInfo() : null,
         cardOverlay: this.polaroidCardOverlay ? this.polaroidCardOverlay.getDebugInfo() : null,
       }),
       restartFrostForTest: () => {
@@ -280,6 +282,7 @@ class ChristmasExperienceApp {
       this.snowSystem.onResize();
       this.distantVillage.onResize();
       this.snowGirl2D.onResize(this.sceneManager.getLegacyCamera());
+      this.snowStoryParticles.onResize();
       if (this.frostController) {
         this.frostController.resize(w, h);
       }
@@ -330,16 +333,18 @@ class ChristmasExperienceApp {
       this.snowIsland.ringsGroup,
     ]);
 
-    // SNOW landscape layers & standalone 2D girl actor (wide snow plain, distant village & SnowGirl2D)
+    // SNOW landscape layers, standalone 2D girl actor & pure-particle Page 4 calligraphy
     this.snowSystem = new SnowSystem();
     this.distantVillage = new DistantVillage();
     this.snowGirl2D = new SnowGirl2D();
     this.snowGirl2D.updateLayout(this.sceneManager.getLegacyCamera());
+    this.snowStoryParticles = new SnowStoryParticles();
 
     scene.add(
       this.snowSystem.group,
       this.distantVillage.group,
-      this.snowGirl2D.group
+      this.snowGirl2D.group,
+      this.snowStoryParticles.group
     );
   }
 
@@ -748,6 +753,11 @@ class ChristmasExperienceApp {
       this.elapsedTime,
       this.stateMachine.girlConverge,
       this.stateMachine.girlOpacity,
+      this.reducedMotion
+    );
+    this.snowStoryParticles.update(
+      this.elapsedTime,
+      this.stateMachine,
       this.reducedMotion
     );
 

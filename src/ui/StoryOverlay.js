@@ -188,8 +188,9 @@ export class StoryOverlay {
 
   _triggerStoryReveal() {
     this.hasTriggeredReveal = true;
+    // Page 4 calligraphy is now written 100% by WebGL particles (SnowStoryParticles) — keep DOM quote hidden!
     if (this.storyContainerEl) {
-      this.storyContainerEl.classList.add('is-visible');
+      this.storyContainerEl.classList.remove('is-visible');
     }
     if (this.snowControlsEl) {
       this.snowControlsEl.classList.remove('is-hidden');

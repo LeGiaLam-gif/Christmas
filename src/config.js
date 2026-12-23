@@ -34,14 +34,23 @@ export const PERSONALIZATION = {
   photoCloseHintTouch: 'Tap anywhere to close',
   // Nhãn & tooltip cho nút xem lại từ đầu ("↺") ở góc dưới trái cảnh SNOW (giao diện 4)
   replayLabel: 'Xem lại từ đầu',
-  // Lời nhắn ở góc trên trái trong cảnh SNOW (giao diện 4)
+  // Lời nhắn vẽ bằng hạt ở cột trái trong cảnh SNOW (giao diện 4) — đúng bố cục 10 dòng theo ảnh mẫu
   storyLines: [
-    "I hope that next Christmas, we'll get to share",
-    'those little moments together, creating memories',
-    'of our own instead of sending wishes from afar.',
+    'I hope that',
+    'next Christmas,',
+    'we’ll get to share',
+    'those little moments',
+    'together,',
+    'creating memories',
+    'of our own',
+    'instead of',
+    'sending wishes',
+    'from afar.',
   ],
-  // Dòng phụ nhỏ dưới vạch mảnh ở cảnh SNOW
+  // Dòng phụ dưới lời nhắn ở cảnh SNOW (kèm ngôi sao 4 cánh lấp lánh)
   storySubline: 'Merry Christmas',
+  // Chữ ký dưới dòng phụ ở cảnh SNOW (kèm nét uốn bụi vàng bên dưới)
+  storySignature: '— DQN —',
 };
 
 /**
@@ -444,7 +453,11 @@ export const SNOW_TIMELINE = {
   treeViewportShiftRatioPortrait: 0.155,
   // Tịnh tiến cây thông tiến nhẹ về phía trước theo trục Z trong cảnh SNOW để cùng mặt phẳng tuyết với cô gái
   treeOffsetZInSnow: 0.52,
-  // Độ trễ hiện lời nhắn góc trên trái (giây)
+  // Thời gian các hạt tuyết & khí phân tán khắp màn hình tụ dần thành dòng chữ ở trang 4 (giây; mặc định 5.0s)
+  textGatherDuration: 5.0,
+  // Tổng số hạt cấu thành chữ viết bằng hạt, chữ ký và nét uốn bụi sao ở trang 4
+  textParticleCount: 100000,
+  // Độ trễ hiện nút điều khiển góc dưới trái (giây)
   messageDelaySeconds: 2.0,
 };
 
