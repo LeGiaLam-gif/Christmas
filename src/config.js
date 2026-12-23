@@ -573,16 +573,16 @@ export const SNOW_GIRL_2D_CONFIG = {
 export const AUDIO_CONFIG = {
   // Bật/tắt toàn bộ hệ thống nhạc nền (false = tắt hẳn nhạc và ẩn nút loa)
   enabled: true,
-  // Đường dẫn tới file nhạc nền (tự động mã hóa khoảng trắng & ký tự đặc biệt khi tải)
+  // Đường dẫn tới file nhạc nền (tự động mã hóa khoảng trắng & ký tự đặc biệt cho cả Vite lẫn server.mjs)
   url: '/public/sounds/\u2800 - SSD - W_n ft. 267, Nguyenn & Par SG.mp3',
-  // Âm lượng chính của nhạc nền (0.0 – 1.0; khuyến nghị 0.30 – 0.45 để nghe ấm êm như nhạc nền)
-  volume: 0.35,
+  // Âm lượng chính của nhạc nền (0.0 – 1.0; khuyến nghị 0.35 – 0.55 để nghe rõ ấm như nhạc nền)
+  volume: 0.45,
   // Hệ số nhân âm lượng theo từng cảnh (nhân với `volume`, tự giới hạn tối đa 1.0)
   sceneVolumeScale: {
-    FROST: 0.68,    // Nhẹ dịu như vang qua cửa kính đọng sương
+    FROST: 0.72,    // Nhẹ dịu như vang qua cửa kính đọng sương
     TREE: 1.0,      // Âm lượng chuẩn ở màn chính cây thông
     EXPLODE: 1.0,   // Âm lượng chuẩn ở không gian các tấm thẻ bay
-    PHOTO: 0.82,    // Dịu nhẹ lại chút khi đang mở thiệp đọc lời chúc
+    PHOTO: 0.85,    // Dịu nhẹ lại chút khi đang mở thiệp đọc lời chúc
     SNOW: 1.08,     // Rõ và đầy đặn hơn chút ở cảnh tuyết cuối
   },
   // Lặp lại vô hạn khi phát hết bài
@@ -592,7 +592,7 @@ export const AUDIO_CONFIG = {
   // Tốc độ phát nhạc (1.0 = chuẩn; 0.95 = chậm dịu nhẹ)
   playbackRate: 1.0,
   // Thời gian tăng dần âm lượng mượt mà (fade-in) khi bắt đầu phát (giây)
-  fadeInDuration: 2.8,
+  fadeInDuration: 1.6,
   // Thời gian giảm dần âm lượng mượt mà (fade-out) khi bấm tắt tiếng (giây)
   fadeOutDuration: 0.75,
   // Thời gian chuyển mượt âm lượng khi đổi giữa các cảnh (giây)
