@@ -269,7 +269,7 @@ export class SceneManager {
     // On portrait phones, brings the camera closer and lowers lookY slightly so the upper sky holds
     // the particle poem while the girl & spinning tree fill the lower half with rich visual presence.
     const isPortrait = aspect < 0.88;
-    const snowLookY = isPortrait ? -0.82 : -0.26;
+    const snowLookY = isPortrait ? -0.64 : -0.26;
     const snowCamY = snowLookY + 0.36;
     const snowDist = isPortrait ? Math.max(dVert * 1.28, dist * 0.72) : dist * 1.03;
     this._snowPose.pos.set(0, snowCamY, snowDist);

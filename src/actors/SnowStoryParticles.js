@@ -290,28 +290,38 @@ export class SnowStoryParticles {
       const flTopY = sigY + sigFontPx * 0.24;
       this._drawCalligraphicFlourish(ctx, flLeftX, flRightX, flBaseY, flMidY, flTopY, starAnchors, flourishSpray, scale);
     } else {
-      // MOBILE PORTRAIT LAYOUT: Balanced 6-line poetic column in the open upper winter sky (y ~ 4.2%..36%)
-      // Auto-clamps font size so the longest line never exceeds 84% screen width on narrow 360px-414px phones
-      const leftX = cw * 0.075;
-      const topY = ch * 0.042;
-      const maxAllowedWidth = cw * 0.85;
+      // MOBILE PORTRAIT LAYOUT: Wide horizontal centered header canopy spanning across the upper winter sky
+      // directly above BOTH main subjects (girl on left + Christmas tree on right) for a balanced postcard frame
+      const centerX = cw * 0.50;
+      const topPct =
+        typeof SNOW_TIMELINE.mobileTextTopPct === 'number'
+          ? SNOW_TIMELINE.mobileTextTopPct
+          : 0.066;
+      const maxWidthPct =
+        typeof SNOW_TIMELINE.mobileTextMaxWidthPct === 'number'
+          ? SNOW_TIMELINE.mobileTextMaxWidthPct
+          : 0.88;
+      const topY = ch * topPct;
+      const maxAllowedWidth = cw * maxWidthPct;
 
-      const compactLines =
-        poemLines.length >= 10
-          ? [
-              `${poemLines[0]} ${poemLines[1]}`.trim(),
-              `${poemLines[2]}`.trim(),
-              `${poemLines[3]} ${poemLines[4]}`.trim(),
-              `${poemLines[5]} ${poemLines[6]}`.trim(),
-              `${poemLines[7]} ${poemLines[8]}`.trim(),
-              `${poemLines[9]}`.trim(),
-            ]
-          : poemLines.filter(Boolean);
+      const configuredMobileLines = Array.isArray(PERSONALIZATION.storyLinesMobile)
+        ? PERSONALIZATION.storyLinesMobile.filter(Boolean)
+        : null;
+      const horizontalLines =
+        configuredMobileLines && configuredMobileLines.length > 0
+          ? configuredMobileLines
+          : poemLines.length >= 10
+            ? [
+                `${poemLines[0]} ${poemLines[1]} ${poemLines[2]}`.trim(),
+                `${poemLines[3]} ${poemLines[4]} ${poemLines[5]}`.trim(),
+                `${poemLines[6]} ${poemLines[7]} ${poemLines[8]} ${poemLines[9]}`.trim(),
+              ]
+            : poemLines.filter(Boolean);
 
-      let poemFontPx = Math.min(ch * 0.0255, cw * 0.062);
+      let poemFontPx = Math.min(ch * 0.035, cw * 0.072);
       ctx.font = `400 ${poemFontPx.toFixed(1)}px ${fontStack}`;
       let widestLine = 1;
-      for (const line of compactLines) {
+      for (const line of horizontalLines) {
         const w = ctx.measureText(line).width;
         if (w > widestLine) widestLine = w;
       }
@@ -319,37 +329,40 @@ export class SnowStoryParticles {
         poemFontPx *= maxAllowedWidth / widestLine;
       }
 
-      const lineStep = poemFontPx * 1.22;
-      ctx.textAlign = 'left';
+      const lineStep = poemFontPx * 1.28;
+      ctx.textAlign = 'center';
       ctx.font = `400 ${poemFontPx.toFixed(1)}px ${fontStack}`;
 
       let y = topY;
-      for (const line of compactLines) {
-        ctx.fillText(line, leftX, y);
+      for (const line of horizontalLines) {
+        ctx.fillText(line, centerX, y);
         y += lineStep;
       }
 
+      // Centered "Merry Christmas ✦" right underneath the horizontal poem
       const subY = y + poemFontPx * 0.36;
       const subFontPx = poemFontPx * 0.94;
       ctx.font = `400 ${subFontPx.toFixed(1)}px ${fontStack}`;
-      ctx.fillText(subline, leftX, subY);
-
       const subWidth = ctx.measureText(subline).width;
+      const starGap = subFontPx * 0.44;
+      const subTextCenterX = centerX - starGap * 0.42;
+      ctx.fillText(subline, subTextCenterX, subY);
+
       starAnchors.push({
-        cx: leftX + subWidth + subFontPx * 0.42,
-        cy: subY + subFontPx * 0.45,
-        size: 16,
+        cx: subTextCenterX + subWidth * 0.5 + starGap,
+        cy: subY + subFontPx * 0.46,
+        size: 17,
       });
 
+      // Centered "— DQN —" & sweeping golden stardust flourish
       const sigY = subY + subFontPx * 1.18;
       const sigFontPx = poemFontPx * 1.06;
-      const sigCenterX = leftX + subWidth * 0.48;
-      ctx.textAlign = 'center';
       ctx.font = `400 ${sigFontPx.toFixed(1)}px ${fontStack}`;
-      ctx.fillText(signature, sigCenterX, sigY);
+      ctx.fillText(signature, centerX, sigY);
 
-      const flLeftX = leftX + subWidth * 0.04;
-      const flRightX = leftX + subWidth * 1.18;
+      const flSpan = Math.max(subWidth * 1.16, cw * 0.38);
+      const flLeftX = centerX - flSpan * 0.49;
+      const flRightX = centerX + flSpan * 0.53;
       const flBaseY = sigY + sigFontPx * 1.16;
       const flMidY = sigY + sigFontPx * 1.38;
       const flTopY = sigY + sigFontPx * 0.54;

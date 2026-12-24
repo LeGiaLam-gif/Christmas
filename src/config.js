@@ -35,7 +35,7 @@ export const PERSONALIZATION = {
   photoCloseHintTouch: 'Tap anywhere to close',
   // Nhãn & tooltip cho nút xem lại từ đầu ("↺") ở góc dưới trái cảnh SNOW (giao diện 4)
   replayLabel: 'Xem lại từ đầu',
-  // Lời nhắn vẽ bằng hạt ở cột trái trong cảnh SNOW (giao diện 4) — đúng bố cục 10 dòng theo ảnh mẫu
+  // Lời nhắn vẽ bằng hạt ở cột trái trong cảnh SNOW (giao diện 4) trên máy tính — đúng bố cục 10 dòng theo ảnh mẫu
   storyLines: [
     'I hope that',
     'next Christmas,',
@@ -47,6 +47,12 @@ export const PERSONALIZATION = {
     'instead of',
     'sending wishes',
     'from afar.',
+  ],
+  // Lời nhắn vẽ bằng hạt trải ngang căn giữa phía trên 2 chủ thể (cô gái & cây thông) riêng cho màn hình điện thoại dọc
+  storyLinesMobile: [
+    'I hope that next Christmas, we’ll get to share',
+    'those little moments together, creating memories',
+    'of our own instead of sending wishes from afar.',
   ],
   // Dòng phụ dưới lời nhắn ở cảnh SNOW (kèm ngôi sao 4 cánh lấp lánh)
   storySubline: 'Merry Christmas',
@@ -461,10 +467,13 @@ export const SNOW_TIMELINE = {
   treeScaleInSnowPortrait: 0.66,
   // Độ lệch tâm sang phải ở màn ngang: 0.50 + 0.185 = 68.5% chiều ngang (cân bằng khung hình trái/phải và giữ nguyên góc nhìn từ cô gái tới sao)
   treeViewportShiftRatio: 0.185,
-  // Độ lệch tâm sang phải ở màn dọc (điện thoại): 0.50 + 0.20 = 70% chiều ngang, nhường nửa trái thoáng cho cô gái
-  treeViewportShiftRatioPortrait: 0.20,
+  // Độ lệch tâm sang phải ở màn dọc (điện thoại): 0.50 + 0.162 = 66.2% chiều ngang -> cân đều cụm [cô gái + cây thông] đúng chính giữa màn hình dưới dòng chữ trải ngang
+  treeViewportShiftRatioPortrait: 0.162,
   // Lề trái cột chữ hạt trên màn ngang (0.105 = 10.5% chiều ngang -> cân đều hai mép và kéo chữ lại gần cô gái hơn)
   textLeftPct: 0.105,
+  // Vị trí lề trên & bề rộng trải ngang của khối chữ hạt căn giữa phía trên 2 chủ thể trên điện thoại màn dọc
+  mobileTextTopPct: 0.066,
+  mobileTextMaxWidthPct: 0.88,
   // Tịnh tiến cây thông tiến nhẹ về phía trước theo trục Z trong cảnh SNOW để cùng mặt phẳng tuyết với cô gái
   treeOffsetZInSnow: 0.52,
   // Thời gian các hạt tuyết & khí phân tán khắp màn hình tụ dần thành dòng chữ ở trang 4 (giây; mặc định 5.0s)
@@ -562,8 +571,8 @@ export const SNOW_GIRL_2D_CONFIG = {
   groundDustCount: 5500,
   // Vị trí & chiều cao trên máy tính (ngang) — dịch sang phải đồng bộ với cây thông (+0.80) để giữ nguyên tia nhìn khớp thẳng đỉnh sao
   landscape: { x: -1.05, yOffset: -0.02, z: 1.05, height: 2.92 },
-  // Vị trí & chiều cao trên điện thoại (dọc) — tỉ lệ rõ nét trên màn cao, tia nhìn ~49° hướng thẳng lên ngôi sao đỉnh cây
-  portrait: { x: -1.32, yOffset: -0.02, z: 0.95, height: 2.34 },
+  // Vị trí & chiều cao trên điện thoại (dọc) — cân đều cặp [cô gái + cây thông] vào giữa khung hình dưới dòng chữ trải ngang, giữ nguyên góc ngước ~49° nhìn đỉnh sao
+  portrait: { x: -1.56, yOffset: -0.02, z: 0.95, height: 2.34 },
   // Lật ngang nhân vật (false = quay mặt hướng sang phải nhìn cây thông)
   flipX: false,
   // Độ sáng/rõ tổng thể (0.0 – 1.2)
